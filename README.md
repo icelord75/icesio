@@ -69,7 +69,10 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 
 | Module                                   | What it does                                                        |
 |------------------------------------------|---------------------------------------------------------------------|
-| [`main.c`](icesio.X/main.c)              | power-on self test over UART, main loop (100 ms tick)               |
+| [`main.c`](icesio.X/main.c)              | power-on self test over UART, main loop (100 ms tick), key click    |
+| [`mode.c`](icesio.X/mode.c)              | screens switched with MODE, return to the time screen when idle     |
+| [`power.c`](icesio.X/power.c)            | CPU sleeps between ticks, woken by Timer0 on LFINTOSC               |
+| [`keytest.c`](icesio.X/keytest.c)        | keypad test screen                                                  |
 | [`clock.c`](icesio.X/clock.c)            | time screen and time / date setting                                 |
 | [`buttons.c`](icesio.X/buttons.c)        | MODE / PRGM debouncing, auto-repeat                                 |
 | [`beep.c`](icesio.X/beep.c)              | buzzer: ~4 kHz hardware PWM, key click                              |
@@ -88,6 +91,8 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 - [x] Setting time and date with the side buttons or the keypad
 - [x] Rate correction in s/day, stored in EEPROM
 - [x] Key click on the buzzer
+- [x] Screens switched with MODE (time, keypad test), back to the time after 2 min idle
+- [x] CPU asleep between 100 ms ticks (Timer0 on LFINTOSC wakes it; LCD and RTCC keep running)
 - [x] 4×4 keypad driver (test mode shows the pressed key)
 - [x] RGB LED, BME280, MMA8451 and HMC5883L drivers
 - [ ] Alarms, stopwatch, timer, calculator… — see the [roadmap](#roadmap)
@@ -103,6 +108,7 @@ date:   D D - M M - Y Y               shown while setting the date
 | Mode        | Button   | Action                                                                 |
 |-------------|----------|------------------------------------------------------------------------|
 | Time        | **PRGM** | enter setting mode                                                     |
+| Any screen  | **MODE** | next screen: time → keypad test → time (not while setting)            |
 | Setting     | **PRGM** | next field: hour → minute → second → year → month → day → rate correction → done |
 | Setting     | **MODE** | +1 to the blinking field; hold to scroll                               |
 | Seconds     | **MODE** | reset to `00` and start the clock right away — press it on the time signal |
@@ -121,7 +127,8 @@ Keypad (from the goodwatch firmware for the same module, matches the CA-53W):
 | **K3** | 1  | 2  | 3  | −  |
 | **K2** | 0  | .  | =  | +  |
 
-With `KEYPAD_TEST` on, a key pressed on the time screen is shown as `KEY    7` for one second.
+The keypad test screen (one MODE press from the time) shows the last pressed key as `KEY    7`, to check
+this layout on the board. It returns to the time after 2 minutes without a press.
 
 Typed values are checked: hours 00–23, minutes and seconds 00–59, year 00–99, month 01–12, and the day
 must exist in that month (no 31 April, 29 February only in leap years). An impossible value is rejected
@@ -169,8 +176,8 @@ Compile-time switches, all at the top of their source files:
 | Define              | File        | Default | Meaning                                                    |
 |---------------------|-------------|---------|------------------------------------------------------------|
 | `CLOCK_24H`         | `clock.c`   | `1`     | 24-hour display; `0` for 12-hour with AM/PM                 |
-| `KEY_BEEP`          | `clock.c`   | `1`     | click on every button / key press                          |
-| `KEYPAD_TEST`       | `clock.c`   | `1`     | show the pressed key on the time screen                    |
+| `KEY_BEEP`          | `main.c`    | `1`     | click on every button / key press                          |
+| `MODE_RETURN_S`     | `mode.c`    | `120`   | back to the time screen after this many seconds idle       |
 | `KEYPAD_ROW_K2`     | `keypad.c`  | `1`     | scan the bottom row on RG1; `0` keeps RG1 as UART TX       |
 | `SET_TIMEOUT_S`     | `clock.c`   | `60`    | leave setting mode after this many seconds                 |
 | `BTN_ACTIVE_LOW`    | `buttons.c` | `1`     | buttons connect to GND (`1`, as on goodwatch) or to + (`0`) |

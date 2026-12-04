@@ -2,8 +2,10 @@
  * File:   clock.c
  *
  * Timekeeping screen and time setting with the side buttons.
+ * One of the modes in mode.c; the buttons and keypad are polled in main().
  *
  *   Time mode:     PRGM - enter setting mode
+ *                  MODE - next screen (mode.c)
  *   Setting mode:  PRGM - next field:
  *                         hour -> minute -> second -> year -> month -> day ->
  *                         rate correction (COR) -> exit
@@ -24,7 +26,6 @@
  *                  MODE / + : +1, - : -1; hold to repeat, after 3 s in
  *                  steps of 10. Positive = the watch is slow (adds time).
  *                  Kept in data EEPROM.
- *   Keypad in time mode (KEYPAD_TEST): the key is shown as "KEY    x" for 1 s.
  *   Setting mode is also left (keeping the changes) after SET_TIMEOUT_S
  *   seconds without a press.
  *
@@ -48,9 +49,6 @@
 
 #define CLOCK_24H           1   // 1 - 24-hour display, 0 - 12-hour display with AM/PM signs
 #define SET_TIMEOUT_S       60  // leave setting mode after this many seconds without a press
-#define KEY_BEEP            1   // 1 - click the buzzer on every button / key press (not on auto-repeat)
-#define KEYPAD_TEST         1   // 1 - show the pressed keypad key on the time screen
-#define KEY_SHOW_TICKS      (1000 / TICK_MS)
 
 /* Rate correction: the RTCC runs from MFINTOSC (no 32 kHz crystal), which can
    be off by up to ~2 % (~1700 s/day). RTCCAL only reaches about +-6 s/day,
@@ -89,7 +87,6 @@ static bool       dateEdited;   // year, month or day changed
 static int8_t     lastSec = -1; // second shown on the display last time
 static uint8_t    ticks;        // colon / blink phase
 static uint16_t   idleTicks;    // ticks since the last press in setting mode
-static uint8_t    keyShowTicks; // keypad test: ticks left to show the pressed key
 static uint8_t    entryCount;   // digits typed into the current field (0 or 1)
 static uint8_t    entryValue;   // the digit typed so far
 
@@ -477,7 +474,6 @@ static bool Digit(uint8_t d)
 
 void Clock_Init(void)
 {
-        Buttons_Init();
         CorrLoad();
         RTCCAL = 0;                     // no hardware calibration, see CorrTick()
         state = CLK_TIME;
@@ -485,23 +481,21 @@ void Clock_Init(void)
         corrLastSec = -1;
 }
 
+void Clock_Enter(void)
+{
+        lastSec = -1;                   // redraw the time at the next tick
+        ticks = 0;
+}
+
 bool Clock_IsSetting(void)
 {
         return state != CLK_TIME;
 }
 
-void Clock_Tick(void)
+void Clock_Tick(uint8_t pressed, char key)
 {
-        uint8_t pressed = Buttons_Poll();
-        char    key     = Keypad_Poll();
-
-#if KEY_BEEP
-        if (Buttons_Pressed() || key) Beep_Click();
-#endif
-
         if (state == CLK_TIME) {
                 if (pressed & BTN_PRGM) {
-                        keyShowTicks = 0;
                         EnterSetting();
                         Render(&edit, state, CLK_TIME, true);
                         return;
@@ -511,22 +505,6 @@ void Clock_Tick(void)
                         RTCC_TimeGet(&now);
                         lastSec = -1;                   // seconds moved: redraw
                 }
-#if KEYPAD_TEST
-                // Keypad test: show the pressed key as "KEY    x" for a moment
-                if (key) {
-                        char text[9] = "KEY     ";
-                        text[7] = key;
-                        ClearDisplay();
-                        DisplayPrint(text);
-                        DrawDisplay();
-                        keyShowTicks = KEY_SHOW_TICKS;
-                        return;
-                }
-                if (keyShowTicks) {
-                        if (--keyShowTicks == 0) lastSec = -1;  // back to the time
-                        return;
-                }
-#endif
                 // Redraw on every second change, blink the colon at 1 Hz
                 if (now.tm_sec != lastSec) {
                         lastSec = (int8_t)now.tm_sec;
