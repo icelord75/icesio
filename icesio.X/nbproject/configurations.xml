@@ -26,6 +26,9 @@
       <itemPath>clock.h</itemPath>
       <itemPath>beep.h</itemPath>
       <itemPath>keypad.h</itemPath>
+      <itemPath>mode.h</itemPath>
+      <itemPath>keytest.h</itemPath>
+      <itemPath>power.h</itemPath>
       <itemPath>debug.h</itemPath>
       <itemPath>lcd.h</itemPath>
       <itemPath>led.h</itemPath>
@@ -69,6 +72,9 @@
       <itemPath>clock.c</itemPath>
       <itemPath>beep.c</itemPath>
       <itemPath>keypad.c</itemPath>
+      <itemPath>mode.c</itemPath>
+      <itemPath>keytest.c</itemPath>
+      <itemPath>power.c</itemPath>
       <itemPath>lcd.c</itemPath>
       <itemPath>led.c</itemPath>
       <itemPath>uart.c</itemPath>
