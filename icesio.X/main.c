@@ -29,12 +29,16 @@
 #include "clock.h"
 #include "beep.h"
 #include "keypad.h"
+#include "buttons.h"
+#include "mode.h"
+#include "power.h"
 
 /*
    Main application
  */
 
 #define USE_COMPASS 0   // 1 - init and poll HMC5883L, 0 - compass disabled for now
+#define KEY_BEEP    1   // 1 - click the buzzer on every button / key press (not on auto-repeat)
 void main(void)
 {
         
@@ -122,7 +126,8 @@ void main(void)
         DBG_PRINT("\rBEEP...");
         Beep_Init();
 
-        // Clock and side buttons
+        // Side buttons and clock
+        Buttons_Init();
         Clock_Init();
 
         DBG_PRINT("\rcomplete.\r\n");
@@ -130,12 +135,17 @@ void main(void)
         // Keypad last: it may take RG1 (UART TX) over
         Keypad_Init();
 
-// Setup WDT and INTERRUPTS
-
-// Enter LPM
-//    SLEEP();
+        // Screens, then the Sleep-paced main loop
+        Mode_Init();
+        Power_Init();
 
         while(1) {
+                uint8_t pressed = Buttons_Poll();
+                char    key     = Keypad_Poll();
+
+#if KEY_BEEP
+                if (Buttons_Pressed() || key) Beep_Click();
+#endif
                
 #if USE_COMPASS
                 HMC5883L_Read();
@@ -157,10 +167,11 @@ void main(void)
 #endif
 
         
-// Clock: time display and setting with PRGM / MODE
-                Clock_Tick();
+                // Current screen: time, keypad test...
+                Mode_Tick(pressed, key);
 
-                __delay_ms(TICK_MS);
+                // Sleep until the next TICK_MS tick
+                Power_WaitTick();
         }
 
 }
