@@ -87,6 +87,7 @@ void main(void)
         DisplayPrint(" ICESIO ");
         DrawDisplay();
 
+#ifndef ICESIO_SIM_BASIC
         // Init RGB LED
         DBG_PRINT("\rLED...");
         if (led_init()) {
@@ -113,14 +114,18 @@ void main(void)
         if (MMAInit(10)) DBG_PRINT("OK");
                     else DBG_PRINT("FAILED\r\n");
 
+#endif
+
         // Init RTC
         DBG_PRINT("\rRTC...");
         RTCC_Enable();
 
 
 // POST Completed
+#ifndef ICESIO_SIM_BASIC
         led_set(0,0,0); // All Done
         led_shutdown(); // LED Driver 0to sleep mode
+#endif
 
         // Buzzer
         DBG_PRINT("\rBEEP...");
@@ -137,7 +142,9 @@ void main(void)
 
         // Screens, then the Sleep-paced main loop
         Mode_Init();
+#ifndef ICESIO_SIM_BASIC
         Power_Init();
+#endif
 
         while(1) {
                 uint8_t pressed = Buttons_Poll();
@@ -147,7 +154,7 @@ void main(void)
                 if (Buttons_Pressed() || key) Beep_Click();
 #endif
                
-#if USE_COMPASS
+#if USE_COMPASS && !defined(ICESIO_SIM_BASIC)
                 HMC5883L_Read();
 #endif
 
@@ -170,8 +177,12 @@ void main(void)
                 // Current screen: time, keypad test...
                 Mode_Tick(pressed, key);
 
-                // Sleep until the next TICK_MS tick
+#ifdef ICESIO_SIM_BASIC
+                // Keep the CPU running while asynchronous wake-up is outside the model.
+                __delay_ms(TICK_MS);
+#else
                 Power_WaitTick();
+#endif
         }
 
 }

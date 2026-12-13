@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Build the C model and serve the iCESIO emulator on localhost."""
+"""Serve the iCESIO emulator with a C model or a compiled PIC16 HEX."""
 import argparse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+
+from pic import PicModel, find_mdb
 
 HERE = Path(__file__).resolve().parent
 FIRMWARE = HERE.parent / "icesio.X"
@@ -71,49 +73,78 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TimeoutError):
             self.send_error(400)
             return
-        model = self.server.model
         try:
-            model.stdin.write(("%d %d %d\n" % tuple(data)).encode())
-            model.stdin.flush()
-            state = model.stdout.readline()
-            if not state:
-                raise OSError("model exited")
-        except OSError:
+            self.server.state = self.server.model.tick(*data)
+        except OSError as error:
+            print(error, flush=True)
             self.send_error(500, "Model stopped. Check the terminal.")
             return
-        self.server.state = state
-        self.respond(state, "application/json")
+        self.respond(self.server.state, "application/json")
 
     def log_message(self, *_):
         pass
 
 
+class CModel:
+    def __init__(self, executable, eeprom):
+        self.process = subprocess.Popen([executable, eeprom], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE)
+        self.state = self.process.stdout.readline()
+        if not self.state:
+            self.close()
+            raise OSError("C model failed to initialise")
+
+    def tick(self, count, buttons, keys):
+        self.process.stdin.write(f"{count} {buttons} {keys}\n".encode())
+        self.process.stdin.flush()
+        state = self.process.stdout.readline()
+        if not state:
+            raise OSError("C model exited")
+        return state
+
+    def close(self):
+        self.process.stdin.close()
+        self.process.wait()
+        self.process.stdout.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--firmware", type=Path, help="execute an XC8 Intel HEX in MPLAB SIM")
+    parser.add_argument("--mdb", type=Path, help="path to the MPLAB X mdb.sh launcher")
     parser.add_argument("--eeprom", type=Path,
                         default=Path.home() / ".local/state/icesio-emulator/eeprom.bin")
     args = parser.parse_args()
-    args.eeprom = args.eeprom.expanduser().resolve()
-    args.eeprom.parent.mkdir(parents=True, exist_ok=True)
+    if args.firmware:
+        if args.firmware.suffix.lower() != ".hex" or not args.firmware.is_file():
+            parser.error("--firmware must be an existing .hex file")
+        executable = args.mdb.expanduser().resolve() if args.mdb else find_mdb()
+        if not executable:
+            parser.error("MPLAB X mdb.sh not found; use --mdb to specify its path")
+
     with tempfile.TemporaryDirectory(prefix="icesio-sim-") as temp:
-        model_path = Path(temp) / "model"
-        build(model_path)
+        directory = Path(temp)
         with HTTPServer(("127.0.0.1", args.port), Handler) as server:
-            with subprocess.Popen([model_path, args.eeprom], stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE) as model:
-                server.model = model
-                server.state = model.stdout.readline()
-                if not server.state:
-                    raise RuntimeError("Model failed to initialise")
-                print(f"iCESIO emulator 0.1.0  http://127.0.0.1:{server.server_port}/",
-                      flush=True)
-                try:
-                    server.serve_forever()
-                except KeyboardInterrupt:
-                    pass
-                finally:
-                    model.stdin.close()
+            if args.firmware:
+                server.model = PicModel(executable, directory, args.firmware, FIRMWARE / "lcd.c")
+                backend = f"PIC16F19197 · {args.firmware.name}"
+            else:
+                eeprom = args.eeprom.expanduser().resolve()
+                eeprom.parent.mkdir(parents=True, exist_ok=True)
+                model_path = directory / "model"
+                build(model_path)
+                server.model = CModel(model_path, eeprom)
+                backend = "C model"
+            server.state = server.model.state
+            print(f"iCESIO emulator 0.2.1 ({backend})  http://127.0.0.1:{server.server_port}/",
+                  flush=True)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                server.model.close()
 
 
 if __name__ == "__main__":

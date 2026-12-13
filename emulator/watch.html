@@ -72,8 +72,8 @@ button.down{background:#b9d3a4;color:#192518}
 <div id="keys" class="keys" aria-label="Клавиатура 4 на 4"></div>
 <div class="toolbar">
   <button id="pause">Пауза</button><button id="step" disabled>Шаг 100 мс</button>
-  <label>Скорость <select id="speed"><option>1×</option><option>10×</option><option>60×</option><option>600×</option></select></label>
-  <label><input id="sound" type="checkbox"> Звук</label>
+  <label id="speed-control" hidden>Скорость <select id="speed"><option>1×</option><option>10×</option><option>60×</option><option>600×</option></select></label>
+  <label><input id="sound" type="checkbox" checked> Звук</label>
   <label><input id="all" type="checkbox"> Все сегменты</label>
 </div>
 <p id="status" class="status" role="status">Подключение к модели…</p>
@@ -161,17 +161,48 @@ function render(state) {
   lastState = state;
   tickMs = state.tickMs;
   renderLCD(state.segments);
-  document.querySelector('#status').textContent =
-    `RTCC  ${state.rtcc} · ${state.setting ? 'установка' : 'просмотр'} · сигналы ${state.clicks} / ошибки ${state.errors}`;
-  if (audio?.state === 'running' && state.beepMs && document.querySelector('#sound').checked) {
-    const tone = audio.createOscillator();
-    const gain = audio.createGain();
-    tone.frequency.value = 4167;
-    gain.gain.value = 0.04;
-    tone.connect(gain).connect(audio.destination);
-    tone.start();
-    tone.stop(audio.currentTime + state.beepMs / 1000);
+  if (state.backend === 'pic16') {
+    document.querySelector('#status').textContent =
+      `PIC16F19197 · PC ${state.pc ?? '—'} · шагов CPU ${state.elapsedMs / state.tickMs} · RTCC ${state.rtcc} (без хода)`;
+  } else {
+    document.querySelector('#status').textContent =
+      `RTCC  ${state.rtcc} · ${state.setting ? 'установка' : 'просмотр'} · сигналы ${state.clicks} / ошибки ${state.errors}`;
   }
+  const tones = state.beeps ?? (state.beepMs ? [{ms:state.beepMs, hz:4167}] : []);
+  playTones(tones);
+}
+
+const sound = document.querySelector('#sound');
+let volume;
+let nextToneTime = 0;
+function enableAudio() {
+  if (!sound.checked || !window.AudioContext) return;
+  if (!audio) {
+    audio = new AudioContext();
+    volume = audio.createGain();
+    volume.gain.value = 0.025;
+    volume.connect(audio.destination);
+  }
+  if (audio.state === 'suspended') audio.resume().catch(() => {});
+}
+document.addEventListener('pointerdown', enableAudio);
+document.addEventListener('keydown', enableAudio);
+
+function playTones(tones) {
+  if (audio?.state !== 'running' || !sound.checked || !tones.length) return;
+  let start = Math.max(audio.currentTime, nextToneTime);
+  for (const {ms, hz} of tones) {
+    const tone = audio.createOscillator();
+    tone.type = 'square';
+    tone.frequency.value = hz;
+    tone.connect(volume);
+    tone.onended = () => tone.disconnect();
+    tone.start(start);
+    start += ms / 1000;
+    tone.stop(start);
+    start += 0.008;
+  }
+  nextToneTime = start;
 }
 
 function press(control, id) {
@@ -227,10 +258,9 @@ document.addEventListener('keydown', event => {
 });
 document.addEventListener('keyup', event => release(event.code));
 window.addEventListener('blur', () => [...active.keys()].forEach(release));
-document.querySelector('#sound').addEventListener('change', async event => {
-  if (!event.target.checked) return;
-  audio ??= new AudioContext();
-  await audio.resume();
+sound.addEventListener('change', () => {
+  if (volume) volume.gain.value = sound.checked ? 0.025 : 0;
+  if (sound.checked) enableAudio();
 });
 
 const pause = document.querySelector('#pause');
@@ -238,26 +268,28 @@ const step = document.querySelector('#step');
 pause.onclick = () => {
   running = !running;
   pause.textContent = running ? 'Пауза' : 'Продолжить';
-  step.disabled = running;
+  step.disabled = running || busy;
 };
 step.onclick = () => tick(1);
 
 async function tick(count) {
   if (busy || failed) return;
   busy = true;
+  step.disabled = true;
   let buttons = 0, matrix = 0;
   const entry = queue[0];
   if (entry) {
-    // Two pressed and two released samples satisfy the firmware debounce.
+    // MDB can stop partway through a poll. Give each level extra time there.
+    const samples = lastState.backend === 'pic16' ? 4 : 2;
     count = 1;
-    if (entry.held || entry.ticks < 2) {
+    if (entry.held || entry.ticks < samples) {
       entry.ticks++;
       if (entry.control === 'MODE') buttons = 1;
       else if (entry.control === 'PRGM') buttons = 2;
       else matrix = 1 << keys.indexOf(entry.control);
     } else {
       entry.releaseTicks = (entry.releaseTicks ?? 0) + 1;
-      if (entry.releaseTicks === 2) queue.shift();
+      if (entry.releaseTicks === samples) queue.shift();
     }
   }
   try {
@@ -272,6 +304,7 @@ async function tick(count) {
     document.querySelector('#status').textContent = 'Связь с моделью потеряна. Проверьте терминал и обновите страницу.';
   } finally {
     busy = false;
+    step.disabled = running || failed;
   }
 }
 
@@ -280,9 +313,11 @@ async function start() {
     const response = await fetch('/state');
     if (!response.ok) throw new Error(response.status);
     render(await response.json());
-    step.textContent = `Шаг ${tickMs} мс`;
+    const binary = lastState.backend === 'pic16';
+    document.querySelector('#speed-control').hidden = binary;
+    step.textContent = binary ? 'Шаг CPU' : `Шаг ${tickMs} мс`;
     setInterval(() => {
-      if (running) tick(parseInt(document.querySelector('#speed').value, 10));
+      if (running) tick(lastState.backend === 'pic16' ? 1 : parseInt(document.querySelector('#speed').value, 10));
     }, tickMs);
   } catch (error) {
     document.querySelector('#status').textContent = 'Не удалось подключиться к модели.';

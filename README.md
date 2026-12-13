@@ -193,20 +193,36 @@ Compile-time switches, all at the top of their source files:
 
 ## Browser emulator
 
-The emulator compiles the watch's C modules and shows the segment LCD, side buttons, and 4×4
-keypad in a browser. It simulates the RTCC and EEPROM, including saved rate correction (COR).
+**Time screen**
 
-Install **Python 3** and **GCC**, then run from the repository root:
+![iCESIO emulator showing the running time and day of the month](emulator/screenshots/lcd-running.png)
+
+**All segments**
+
+![iCESIO emulator with all digits, punctuation, and LCD indicators lit](emulator/screenshots/lcd-all-segments.png)
+
+The browser can display a compiled **PIC16F19197 HEX** executed by MPLAB SIM. The binary
+drives the LCD registers and reads the virtual side buttons and 4×4 matrix:
 
 ```sh
-python3 emulator/run.py
+python3 -B emulator/run.py --firmware /path/to/icesio.X.production.hex
 ```
 
-Open [the emulator on localhost](http://127.0.0.1:8765/). If that port is occupied, run
-`python3 emulator/run.py --port 8766` and open the address printed in the terminal.
+Requires Python 3 and MPLAB X. For the current firmware, build with `ICESIO_SIM_BASIC`
+to skip board peripherals during startup and keep the CPU awake. See the
+[binary-mode build instructions](emulator/README.md#запуск-готового-hex).
+The emulator reconstructs buzzer tones from PWM3/TMR2 register activity. Sound is on by
+default and starts after the first interaction with the page. RTCC timing, asynchronous wake-up,
+and external devices remain outside this mode.
+
+For fast logic tests with a simulated RTCC and EEPROM, install Python 3 and GCC and
+run `python3 -B emulator/run.py` to use the C model.
+
+Open [the emulator on localhost](http://127.0.0.1:8765/). If that port is occupied, add
+`--port 8766` and open the address printed in the terminal.
 Press **MODE** to switch screens or **PRGM** to set the time. Use the on-screen
-keypad or type on your keyboard (M for MODE, P for PRGM). The toolbar can pause,
-step, or accelerate simulated time. **Все сегменты** lights all LCD elements for inspection.
+keypad or type on your keyboard (M for MODE, P for PRGM). The toolbar can pause
+and step execution. The C model also supports accelerated time. **Все сегменты** lights all LCD elements for inspection.
 
 Run the model tests with:
 

@@ -1,9 +1,49 @@
-# Эмулятор iCESIO 0.1.0
+# Эмулятор iCESIO 0.2.1
+
+## Запуск готового HEX
+
+В этом режиме MPLAB SIM исполняет машинный код PIC16F19197. Панель читает
+регистры LCDDATA и подаёт уровни на RH0/RH1 и линии клавиатуры. Нужны Python 3
+и MPLAB X с MDB. Из корня проекта:
+
+```sh
+python3 -B emulator/run.py --firmware /путь/к/icesio.X.production.hex
+```
+
+Если MDB установлен в другом каталоге, добавьте `--mdb /путь/к/mdb.sh`.
+Откройте адрес из терминала. В строке состояния видно PC процессора и прочитанные
+регистры RTCC.
+
+Для часов iCESIO соберите специальный HEX в копии проекта или после очистки
+текущих выходных файлов. В `icesio.X/`, с настроенным MPLAB X и XC8:
+
+```sh
+make -f nbproject/Makefile-default.mk CONF=default SUBPROJECTS= .clean-conf
+make -f nbproject/Makefile-default.mk CONF=default SUBPROJECTS= MP_EXTRA_CC_PRE=-DICESIO_SIM_BASIC .build-conf
+```
+
+Передайте в эмулятор `icesio.X/dist/default/production/icesio.X.production.hex`.
+Профиль `ICESIO_SIM_BASIC` исключает из запуска RGB, компас и I²C-датчики,
+сохраняет пищалку и использует активную задержку между опросами. Обычный production
+HEX тоже загружается, но текущая версия ждёт завершения I²C на стартовом экране.
+RTCC при проверке MPLAB SIM оставался на стартовой секунде. Таймер пробуждения,
+сохраняемая EEPROM, датчики и LED в бинарном режиме пока вне объёма.
+
+Звук изначально включён. Браузер открывает аудиоканал после первого клика или
+нажатия клавиши. Снимите флажок «Звук», чтобы выключить его. В бинарном режиме
+начало и конец сигнала определяются по записям в RG0PPS, частота — по настройке TMR2.
+MPLAB SIM может предупреждать о назначении PWM3 на RG0. Для звука эмулятор
+использует состояние регистров и длительность по счётчику циклов.
+
+Чтобы вернуться к образу для часов, очистите выходные файлы и соберите production
+командой без `MP_EXTRA_CC_PRE=-DICESIO_SIM_BASIC`.
+
+## Быстрая C-модель
 
 Из корня проекта, с Python 3 и GCC:
 
 ```sh
-python3 emulator/run.py
+python3 -B emulator/run.py
 ```
 
 Откройте [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Сервер собирает C-модель
@@ -26,7 +66,7 @@ EEPROM по умолчанию хранится в `~/.local/state/icesio-emulat
 отдельного эксперимента можно выбрать свой файл и порт:
 
 ```sh
-python3 emulator/run.py --port 8766 --eeprom /tmp/icesio-experiment.bin
+python3 -B emulator/run.py --port 8766 --eeprom /tmp/icesio-experiment.bin
 ```
 
 Модель компилирует исходные `clock.c`, `mode.c`, `keytest.c`, `buttons.c`,
