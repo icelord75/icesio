@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Эмулятор iCESIO</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#14191c;color:#e9efed}
+*{box-sizing:border-box}body{margin:0}main{max-width:700px;margin:5vh auto;padding:0 18px}
+h1{font-size:1.8rem;margin:0 0 18px}
+.lcd{background:#c6d2ae;color:#273424;border:8px solid #343e3b;border-radius:12px;padding:12px 14px}
+.readout,.toolbar{display:flex;align-items:center;gap:8px}
+.top{display:block;width:100%;max-width:494px;margin:0 auto 4px;overflow:visible}
+.top .mark{opacity:.1}.top .mark.lit{opacity:1}
+.readout{justify-content:center;gap:2px}
+.digit{width:100%;aspect-ratio:5/8;position:relative;max-width:60px;transform:skewX(-7deg)}
+.segment{position:absolute;background:#273424;opacity:.10;border-radius:2px}.lit{opacity:1}
+.a,.d,.g{width:66%;height:8%;left:15%}.a{top:2%}.d{bottom:2%}.g{top:46%}
+.b,.c,.e,.f{width:13%;height:36%}.b,.c{right:13%}.e,.f{left:4%}
+.b,.f{top:10%}.c,.e{bottom:10%}.dp{width:12%;height:8%;bottom:2%;right:0}
+.segment.absent{visibility:hidden}
+.colon{position:absolute;inset:0;opacity:.1;pointer-events:none}
+.colon.lit{opacity:1}
+.colon::before,.colon::after{content:"";position:absolute;left:41%;width:15%;aspect-ratio:1;border-radius:50%;background:#273424}
+.colon::before{top:25%}.colon::after{top:63%}
+button,select{font:inherit;color:inherit;background:#263035;border:1px solid #54615e;border-radius:6px;padding:8px 12px}
+button{cursor:pointer;touch-action:none}button:hover{background:#35443f}button:focus-visible,select:focus-visible{outline:2px solid #b9d3a4;outline-offset:2px}
+button.down{background:#b9d3a4;color:#192518}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 18px}
+.keys button{min-height:48px;font:700 1.18rem ui-monospace,monospace}
+.toolbar{flex-wrap:wrap;margin-top:16px}.sides{display:flex;gap:8px;margin-top:12px}
+.status{margin:12px 0;font:0.82rem ui-monospace,monospace;color:#aebfba}
+.help{font-size:.85rem;color:#aebfba}
+</style>
+<main>
+<h1>Эмулятор iCESIO</h1>
+<section class="lcd" aria-label="Сегментный дисплей">
+  <svg id="upper" class="top" viewBox="0 0 480 52" aria-hidden="true">
+    <g fill="currentColor" font-family="system-ui" font-size="16" font-weight="750">
+      <text data-bank="0" data-bit="1" class="mark" x="28" y="46">AM</text>
+      <text data-bank="0" data-bit="2" class="mark" x="70" y="46">PM</text>
+      <text data-bank="0" data-bit="4" class="mark" x="133" y="46">K</text>
+    </g>
+    <path data-bank="0" data-bit="8" class="mark" fill="currentColor" transform="translate(38 0)"
+      d="M77 10h5q4 7 0 14h-5z M85 10h4q4 7 0 14h-4q4-7 0-14z M93 10h3q4 7 0 14h-3q4-7 0-14z M100 10h2q4 7 0 14h-2q4-7 0-14z"/>
+    <g data-bank="0" data-bit="16" class="mark" transform="translate(170 7)"
+       fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M3 16l2-4V8a6 6 0 0 1 12 0v4l2 4z M9 19h4"/>
+    </g>
+    <g data-bank="0" data-bit="32" class="mark" transform="translate(203 4)">
+      <rect width="35" height="32" fill="currentColor"/>
+      <path d="M7 16h21 M15 8h5 M15 24h5" stroke="#c6d2ae" stroke-width="4"/>
+    </g>
+    <g data-bank="0" data-bit="64" class="mark" transform="translate(243 4)">
+      <rect width="35" height="32" fill="currentColor"/>
+      <path d="M10 8l15 16 M25 8L10 24" stroke="#c6d2ae" stroke-width="4"/>
+    </g>
+    <g data-bank="0" data-bit="128" class="mark" transform="translate(282 4)">
+      <rect width="35" height="32" fill="currentColor"/>
+      <path d="M8 16h19" stroke="#c6d2ae" stroke-width="4"/>
+    </g>
+    <g data-bank="1" data-bit="1" class="mark" transform="translate(321 4)">
+      <rect width="35" height="32" fill="currentColor"/>
+      <path d="M8 16h19 M17.5 6v20" stroke="#c6d2ae" stroke-width="4"/>
+    </g>
+    <g id="date-figures" fill="currentColor" transform="translate(360 2) scale(.38 .33)"></g>
+  </svg>
+  <div id="digits" class="readout" aria-hidden="true"></div>
+</section>
+<div class="sides">
+  <button data-control="MODE">MODE</button><button data-control="PRGM">PRGM</button>
+</div>
+<div id="keys" class="keys" aria-label="Клавиатура 4 на 4"></div>
+<div class="toolbar">
+  <button id="pause">Пауза</button><button id="step" disabled>Шаг 100 мс</button>
+  <label>Скорость <select id="speed"><option>1×</option><option>10×</option><option>60×</option><option>600×</option></select></label>
+  <label><input id="sound" type="checkbox"> Звук</label>
+  <label><input id="all" type="checkbox"> Все сегменты</label>
+</div>
+<p id="status" class="status" role="status">Подключение к модели…</p>
+<p class="help">Клавиатура ПК: M — MODE, P — PRGM, Enter — «=». Цифры и знаки вводятся напрямую.</p>
+</main>
+<script>
+const keys = '789/456*123-0.=+';
+const queue = [];
+const active = new Map();
+let running = true, busy = false, failed = false, audio, lastState, tickMs = 100;
+
+function digit(parent) {
+  const cell = document.createElement('div');
+  cell.className = 'digit';
+  parent.append(cell);
+  return Array.from('abcdefg', letter => {
+    const segment = document.createElement('i');
+    segment.className = 'segment ' + letter;
+    cell.append(segment);
+    return segment;
+  }).concat(Object.assign(cell.appendChild(document.createElement('i')), {className:'segment dp'}));
+}
+
+const screen = document.querySelector('#digits');
+const colon = document.createElement('span');
+colon.className = 'colon';
+const mainDigits = Array.from({length:8}, (_, i) => {
+  const segments = digit(screen);
+  if (i === 2) screen.lastElementChild.append(colon);
+  return segments;
+});
+const dateFigures = document.querySelector('#date-figures');
+const upperMarks = [...document.querySelectorAll('#upper [data-bank]')].map(mark => ({
+  mark, bank:Number(mark.dataset.bank), bit:Number(mark.dataset.bit)
+}));
+
+function dateSegment(parent, path, bank, bit) {
+  const mark = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  mark.setAttribute('d', path);
+  mark.setAttribute('class', 'mark');
+  parent.append(mark);
+  upperMarks.push({mark, bank, bit});
+}
+
+// Paths follow the upper-right cluster on the photographed LCD.
+// digit8 lights the C frame beside digit9. digit10's DP is a top-left wedge.
+dateSegment(dateFigures, 'M19 4 65 3 55 26 32 26z', 2, 1);
+dateSegment(dateFigures, 'M14 7 28 29 23 119 3 137 6 25z', 2, 32);
+dateSegment(dateFigures, 'M5 140 25 121 53 120 58 137z', 2, 8);
+
+const datePaths = [
+  'M15 4 64 3 54 25 25 26z',
+  'M68 5 74 16 69 58 58 69 54 62 59 25z',
+  'M67 72 72 79 66 126 59 136 49 114 53 83z',
+  'M8 137 23 117 47 116 57 137z',
+  'M7 77 17 67 24 76 19 113 5 135 2 126z',
+  'M10 7 22 27 18 59 8 67 4 56 6 21z',
+  'M15 66 26 58 50 58 58 68 46 78 24 78z'
+];
+for (const [index, x] of [57, 163].entries()) {
+  const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  group.setAttribute('transform', 'translate(' + x + ' 0)');
+  dateFigures.append(group);
+  datePaths.forEach((path, bit) => dateSegment(group, path, 3 + index, 1 << bit));
+}
+dateSegment(dateFigures, 'M142 3 171 3 162 28 153 28z', 4, 128);
+
+function renderLCD(segments) {
+  const all = document.querySelector('#all').checked;
+  mainDigits.forEach((cell, i) => {
+    cell.forEach((segment, bit) =>
+      segment.classList.toggle('lit', all || Boolean(segments[i + 5] & (1 << bit))));
+  });
+  colon.classList.toggle('lit', all || Boolean(segments[1] & 2));
+  for (const {mark, bank, bit} of upperMarks) {
+    mark.classList.toggle('lit', all || Boolean(segments[bank] & bit));
+  }
+}
+
+document.querySelector('#all').addEventListener('change', () => {
+  if (lastState) renderLCD(lastState.segments);
+});
+
+function render(state) {
+  lastState = state;
+  tickMs = state.tickMs;
+  renderLCD(state.segments);
+  document.querySelector('#status').textContent =
+    `RTCC  ${state.rtcc} · ${state.setting ? 'установка' : 'просмотр'} · сигналы ${state.clicks} / ошибки ${state.errors}`;
+  if (audio?.state === 'running' && state.beepMs && document.querySelector('#sound').checked) {
+    const tone = audio.createOscillator();
+    const gain = audio.createGain();
+    tone.frequency.value = 4167;
+    gain.gain.value = 0.04;
+    tone.connect(gain).connect(audio.destination);
+    tone.start();
+    tone.stop(audio.currentTime + state.beepMs / 1000);
+  }
+}
+
+function press(control, id) {
+  if (active.has(id)) return;
+  const entry = {control, ticks:0, held:true};
+  active.set(id, entry);
+  queue.push(entry);
+  document.querySelectorAll('[data-control]').forEach(button => {
+    if (button.dataset.control === control) button.classList.add('down');
+  });
+}
+
+function release(id) {
+  const entry = active.get(id);
+  if (!entry) return;
+  entry.held = false;
+  active.delete(id);
+  document.querySelectorAll('[data-control]').forEach(button => {
+    if (button.dataset.control === entry.control) button.classList.remove('down');
+  });
+}
+
+for (const key of keys) {
+  const button = document.createElement('button');
+  button.dataset.control = key;
+  button.textContent = key === '*' ? '×' : key === '/' ? '÷' : key;
+  document.querySelector('#keys').append(button);
+}
+for (const button of document.querySelectorAll('[data-control]')) {
+  button.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    button.setPointerCapture(event.pointerId);
+    press(button.dataset.control, event.pointerId);
+  });
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+    button.addEventListener(type, event => release(event.pointerId));
+  }
+  button.addEventListener('click', event => {
+    if (event.detail !== 0 || event.pointerType) return;
+    press(button.dataset.control, button);
+    release(button);
+  });
+}
+document.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.target.matches('input,select')) return;
+  if (event.key === 'Enter' && event.target.matches('button')) return;
+  const key = event.key.toLowerCase();
+  const control = ({m:'MODE',p:'PRGM',enter:'='})[key] ?? key;
+  if (control === 'MODE' || control === 'PRGM' || (control.length === 1 && keys.includes(control))) {
+    event.preventDefault();
+    if (!event.repeat) press(control, event.code);
+  }
+});
+document.addEventListener('keyup', event => release(event.code));
+window.addEventListener('blur', () => [...active.keys()].forEach(release));
+document.querySelector('#sound').addEventListener('change', async event => {
+  if (!event.target.checked) return;
+  audio ??= new AudioContext();
+  await audio.resume();
+});
+
+const pause = document.querySelector('#pause');
+const step = document.querySelector('#step');
+pause.onclick = () => {
+  running = !running;
+  pause.textContent = running ? 'Пауза' : 'Продолжить';
+  step.disabled = running;
+};
+step.onclick = () => tick(1);
+
+async function tick(count) {
+  if (busy || failed) return;
+  busy = true;
+  let buttons = 0, matrix = 0;
+  const entry = queue[0];
+  if (entry) {
+    // Two pressed and two released samples satisfy the firmware debounce.
+    count = 1;
+    if (entry.held || entry.ticks < 2) {
+      entry.ticks++;
+      if (entry.control === 'MODE') buttons = 1;
+      else if (entry.control === 'PRGM') buttons = 2;
+      else matrix = 1 << keys.indexOf(entry.control);
+    } else {
+      entry.releaseTicks = (entry.releaseTicks ?? 0) + 1;
+      if (entry.releaseTicks === 2) queue.shift();
+    }
+  }
+  try {
+    const response = await fetch('/tick', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify([count,buttons,matrix])
+    });
+    if (!response.ok) throw new Error(response.status);
+    render(await response.json());
+  } catch (error) {
+    failed = true;
+    document.querySelector('#status').textContent = 'Связь с моделью потеряна. Проверьте терминал и обновите страницу.';
+  } finally {
+    busy = false;
+  }
+}
+
+async function start() {
+  try {
+    const response = await fetch('/state');
+    if (!response.ok) throw new Error(response.status);
+    render(await response.json());
+    step.textContent = `Шаг ${tickMs} мс`;
+    setInterval(() => {
+      if (running) tick(parseInt(document.querySelector('#speed').value, 10));
+    }, tickMs);
+  } catch (error) {
+    document.querySelector('#status').textContent = 'Не удалось подключиться к модели.';
+  }
+}
+start();
+</script>
+</html>

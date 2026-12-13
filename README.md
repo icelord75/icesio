@@ -23,6 +23,7 @@ with an accelerometer, a compass, an environmental sensor and a full RGB backlig
   - [Using the watch](#using-the-watch)
   - [Building](#building)
   - [Configuration](#configuration)
+- [Browser emulator](#browser-emulator)
 - [Repository layout](#repository-layout)
 - [Known issues](#known-issues)
 - [Roadmap](#roadmap)
@@ -190,10 +191,39 @@ Compile-time switches, all at the top of their source files:
 
 ---
 
+## Browser emulator
+
+The emulator compiles the watch's C modules and shows the segment LCD, side buttons, and 4×4
+keypad in a browser. It simulates the RTCC and EEPROM, including saved rate correction (COR).
+
+Install **Python 3** and **GCC**, then run from the repository root:
+
+```sh
+python3 emulator/run.py
+```
+
+Open [the emulator on localhost](http://127.0.0.1:8765/). If that port is occupied, run
+`python3 emulator/run.py --port 8766` and open the address printed in the terminal.
+Press **MODE** to switch screens or **PRGM** to set the time. Use the on-screen
+keypad or type on your keyboard (M for MODE, P for PRGM). The toolbar can pause,
+step, or accelerate simulated time. **Все сегменты** lights all LCD elements for inspection.
+
+Run the model tests with:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_model.py
+```
+
+Sleep current, Timer0 wake-up, and electrical behaviour still require a board.
+See the [emulator guide](emulator/README.md) for controls and EEPROM storage.
+
+---
+
 ## Repository layout
 
 ```
 icesio.X/              firmware (MPLAB X project)
+emulator/              browser emulator, C model, and tests
 hardware/
   icesio.sch/.brd      Eagle, rev. V1
   icesio_V2.sch/.brd   Eagle, rev. V2
