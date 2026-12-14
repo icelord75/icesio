@@ -12,7 +12,7 @@
  *   LED: ON Semiconductor NCP5623CMUTBG - Triple Output I2C Controlled RGB LED Driver
  *
  */
-#define __VERSION "pic16-0.2"
+#define __VERSION "pic16-0.3"
 
 #define POST_DELAY  100
 #define UDELAY 2000
@@ -29,6 +29,7 @@
 #include "clock.h"
 #include "beep.h"
 #include "keypad.h"
+#include "backlight.h"
 #include "buttons.h"
 #include "mode.h"
 #include "power.h"
@@ -123,8 +124,9 @@ void main(void)
 
 // POST Completed
 #ifndef ICESIO_SIM_BASIC
-        led_set(0,0,0); // All Done
-        led_shutdown(); // LED Driver 0to sleep mode
+        // All done: red LED off, driver shut down until the backlight is needed
+        led_set(0,0,0);
+        Backlight_Init();
 #endif
 
         // Buzzer
@@ -152,6 +154,10 @@ void main(void)
 
 #if KEY_BEEP
                 if (Buttons_Pressed() || key) Beep_Click();
+#endif
+#ifndef ICESIO_SIM_BASIC
+                // Backlight: on with any key, off BACKLIGHT_S after the last one
+                Backlight_Tick(Buttons_Held() || Keypad_Held() || key);
 #endif
                
 #if USE_COMPASS && !defined(ICESIO_SIM_BASIC)

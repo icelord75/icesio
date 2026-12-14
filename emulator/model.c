@@ -10,6 +10,9 @@
 #include "mode.h"
 #include "lcd.h"
 #include "beep.h"
+#include "led.h"
+#include "backlight.h"
+#include "i2c.h"
 
 struct port_h PORTHbits = {1, 1};
 struct pullups_h WPUHbits;
@@ -26,6 +29,48 @@ static bool eeprom_dirty;
 static struct tm watch = {.tm_year=2019, .tm_mon=3, .tm_mday=10,
                           .tm_hour=19, .tm_sec=26};
 static unsigned phase_ms, beep_ms, clicks, errors;
+
+/* I2C bus: the devices answer by 7-bit address. ICESIO_I2C_FAULT=nack makes
+   every device absent; =stuck never completes a transfer (bus hang). */
+static enum { BUS_OK, BUS_NACK, BUS_STUCK } bus_fault;
+static unsigned i2c_writes, i2c_nacks;
+
+/* NCP5623C RGB LED driver at 0x39: write-only, one command per byte,
+   bits 7..5 = register, 4..0 = value. PWM1 = blue, PWM2 = green, PWM3 = red
+   on the iCESIO board (led_set() writes R to PWM3). */
+#define NCP5623C_ADDRESS 0x39
+static struct {
+    bool running;           /* out of shut-down */
+    uint8_t current;        /* ILED step 0..31 */
+    uint8_t pwm[3];         /* PWM1..PWM3 */
+} ncp;
+
+static void Ncp5623Command(uint8_t byte)
+{
+    uint8_t value = byte & 31;
+    switch (byte >> 5) {
+    case 0: ncp.running = false; break;                 /* shut down */
+    case 1: ncp.current = value; ncp.running = true; break;
+    case 2: case 3: case 4: ncp.pwm[(byte >> 5) - 2] = value; break;
+    default: break;                                     /* gradual dimming: not modelled */
+    }
+}
+
+void I2C1_MasterWrite(uint8_t *data, uint8_t length, uint16_t address, I2C1_MESSAGE_STATUS *flag)
+{
+    i2c_writes++;
+    if (bus_fault == BUS_STUCK) {
+        *flag = I2C1_MESSAGE_PENDING;                   /* never completes */
+        return;
+    }
+    if (bus_fault == BUS_NACK || address != NCP5623C_ADDRESS) {
+        i2c_nacks++;
+        *flag = I2C1_MESSAGE_ADDRESS_NO_ACK;
+        return;
+    }
+    for (uint8_t i = 0; i < length; i++) Ncp5623Command(data[i]);
+    *flag = I2C1_MESSAGE_COMPLETE;
+}
 static unsigned long elapsed_ms;
 
 uint8_t Sim_PortC(void)
@@ -135,6 +180,7 @@ static void Tick(void)
     uint8_t pressed = Buttons_Poll();
     char key = Keypad_Poll();
     if (Buttons_Pressed() || key) Beep_Click();
+    Backlight_Tick(Buttons_Held() || Keypad_Held() || key);
     Mode_Tick(pressed, key);
 }
 
@@ -144,10 +190,14 @@ static void Show(void)
     RTCC_TimeGet(&watch);
     printf("{\"tickMs\":%u,\"elapsedMs\":%lu,\"rtcc\":"
            "\"%04d-%02d-%02d %02d:%02d:%02d\",\"setting\":%s,"
-           "\"beepMs\":%u,\"clicks\":%u,\"errors\":%u,\"segments\":[",
+           "\"beepMs\":%u,\"clicks\":%u,\"errors\":%u,"
+           "\"led\":{\"on\":%s,\"current\":%u,\"r\":%u,\"g\":%u,\"b\":%u},"
+           "\"i2c\":{\"writes\":%u,\"nacks\":%u,\"ok\":%s},\"segments\":[",
            (unsigned)TICK_MS, elapsed_ms, watch.tm_year, watch.tm_mon, watch.tm_mday,
            watch.tm_hour, watch.tm_min, watch.tm_sec,
-           Clock_IsSetting() ? "true" : "false", beep_ms, clicks, errors);
+           Clock_IsSetting() ? "true" : "false", beep_ms, clicks, errors,
+           ncp.running ? "true" : "false", ncp.current, ncp.pwm[2], ncp.pwm[1], ncp.pwm[0],
+           i2c_writes, i2c_nacks, I2C_BusOk() ? "true" : "false");
     for (size_t i = 0; i < sizeof Display; i++) {
         printf("%s%u", i ? "," : "", segments[i]);
     }
@@ -184,7 +234,12 @@ int main(int argc, char **argv)
         }
         fclose(file);
     }
+    const char *fault = getenv("ICESIO_I2C_FAULT");
+    if (fault && strcmp(fault, "nack") == 0) bus_fault = BUS_NACK;
+    if (fault && strcmp(fault, "stuck") == 0) bus_fault = BUS_STUCK;
+    ncp.running = true;                                 /* power-on state */
     SetSeconds();
+    Backlight_Init();
     Buttons_Init();
     Keypad_Init();
     Clock_Init();

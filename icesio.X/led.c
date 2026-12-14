@@ -1,8 +1,10 @@
 /*
    NCP5623C -- Triple Output I2C Controlled RGB LED Driver
  */
-#include <xc.h>
-#include "mcc_generated_files/mcc.h"
+#include <stdbool.h>
+#include <stdint.h>
+#include "i2c.h"
+#include "led.h"
 
 //NCP5623C
 #define NCP5623C_ADDRESS     (0x72 / 2) // MCC I2C driver expect 7 bit address.
@@ -16,7 +18,7 @@
 #define NCP5623C_GRADIENT    0b11100000 // Set Up the Gradual Dimming time and run the sequence
 
 // Output Current Programmed Value (ILED = F(Step))
-#define NCP5623C_MaxCurrent 9          // 13.8mA
+#define NCP5623C_MaxCurrent 9          // peak ~1.1-1.25 mA per LED (R1 = 62k, table below)
 
 // Step/ILED (mA)
 // 0/$00 0       9/$09 1.25   18/$12 2.12   27/$1B 6.90
@@ -29,12 +31,9 @@
 // 7/$07 1.15   16/$10 1.84   25/$19 4.60
 // 8/$08 1.20   17/$11 1.97   26/$1A 5.52
 
-bool NCP5623C_Write(uint8_t data)
+static bool NCP5623C_Write(uint8_t data)
 {
-        I2C1_MESSAGE_STATUS status = I2C1_MESSAGE_PENDING;
-        I2C1_MasterWrite( &data, 1, NCP5623C_ADDRESS, &status);
-        while (status == I2C1_MESSAGE_PENDING);
-        return status == I2C1_MESSAGE_COMPLETE;
+        return I2C_Write(NCP5623C_ADDRESS, &data, 1);
 }
 
 bool led_init() {

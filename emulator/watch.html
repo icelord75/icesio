@@ -7,7 +7,8 @@
 :root{color-scheme:dark;font:16px system-ui;background:#14191c;color:#e9efed}
 *{box-sizing:border-box}body{margin:0}main{max-width:700px;margin:5vh auto;padding:0 18px}
 h1{font-size:1.8rem;margin:0 0 18px}
-.lcd{background:#c6d2ae;color:#273424;border:8px solid #343e3b;border-radius:12px;padding:12px 14px}
+.lcd{background:#c6d2ae;color:#273424;border:8px solid #343e3b;border-radius:12px;padding:12px 14px;transition:background .2s,box-shadow .2s}
+.lcd.backlit{background:color-mix(in srgb,#c6d2ae 55%,var(--led));box-shadow:0 0 28px 4px color-mix(in srgb,var(--led) 70%,transparent)}
 .readout,.toolbar{display:flex;align-items:center;gap:8px}
 .top{display:block;width:100%;max-width:494px;margin:0 auto 4px;overflow:visible}
 .top .mark{opacity:.1}.top .mark.lit{opacity:1}
@@ -157,6 +158,16 @@ document.querySelector('#all').addEventListener('change', () => {
   if (lastState) renderLCD(lastState.segments);
 });
 
+function renderBacklight(led) {
+  const lcd = document.querySelector('.lcd');
+  const lit = !!(led && led.on && (led.r || led.g || led.b));
+  lcd.classList.toggle('backlit', lit);
+  if (lit) {
+    const c = v => Math.round(Math.min(31, v) * 255 / 31);
+    lcd.style.setProperty('--led', `rgb(${c(led.r)} ${c(led.g)} ${c(led.b)})`);
+  }
+}
+
 function render(state) {
   lastState = state;
   tickMs = state.tickMs;
@@ -165,9 +176,14 @@ function render(state) {
     document.querySelector('#status').textContent =
       `PIC16F19197 · PC ${state.pc ?? '—'} · шагов CPU ${state.elapsedMs / state.tickMs} · RTCC ${state.rtcc} (ход по тактам симулятора)`;
   } else {
+    const led = state.led, bus = state.i2c;
+    const light = led && led.on && (led.r || led.g || led.b)
+      ? `подсветка R${led.r} G${led.g} B${led.b} (ток ${led.current})` : 'подсветка выкл.';
+    const i2c = bus ? ` · I²C ${bus.writes} зап., NACK ${bus.nacks}${bus.ok ? '' : ', шина зависла'}` : '';
     document.querySelector('#status').textContent =
-      `RTCC  ${state.rtcc} · ${state.setting ? 'установка' : 'просмотр'} · сигналы ${state.clicks} / ошибки ${state.errors}`;
+      `RTCC  ${state.rtcc} · ${state.setting ? 'установка' : 'просмотр'} · сигналы ${state.clicks} / ошибки ${state.errors} · ${light}${i2c}`;
   }
+  renderBacklight(state.led);
   const tones = state.beeps ?? (state.beepMs ? [{ms:state.beepMs, hz:4167}] : []);
   playTones(tones);
 }

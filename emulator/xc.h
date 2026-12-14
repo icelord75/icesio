@@ -8,6 +8,14 @@
 /* Suppress the generated peripheral declarations in the host build. */
 #define MCC_H
 #define LCD_H
+#define _I2C1_H
+
+/* The MCC I2C1 API that i2c.c uses, served by the host bus in model.c */
+typedef enum {
+    I2C1_MESSAGE_COMPLETE, I2C1_MESSAGE_FAIL, I2C1_MESSAGE_PENDING,
+    I2C1_STUCK_START, I2C1_MESSAGE_ADDRESS_NO_ACK, I2C1_DATA_NO_ACK, I2C1_LOST_STATE
+} I2C1_MESSAGE_STATUS;
+void I2C1_MasterWrite(uint8_t *data, uint8_t length, uint16_t address, I2C1_MESSAGE_STATUS *flag);
 
 extern struct port_h { uint8_t RH0, RH1; } PORTHbits;
 extern struct pullups_h { uint8_t WPUH0, WPUH1; } WPUHbits;

@@ -81,6 +81,8 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 | [`keypad.c`](icesio.X/keypad.c)          | 4×4 keypad matrix scan with debouncing                              |
 | [`lcd.c`](icesio.X/lcd.c)                | 7-segment font and table-driven LCD segment mapping                 |
 | [`led.c`](icesio.X/led.c)                | NCP5623C RGB LED driver                                             |
+| [`backlight.c`](icesio.X/backlight.c)    | backlight: on with any key, off 3 s after the last one              |
+| [`i2c.c`](icesio.X/i2c.c)                | blocking I²C writes with a timeout, so a missing chip cannot hang the watch |
 | [`bme280.c`](icesio.X/bme280.c)          | BME280 temperature / humidity / pressure                            |
 | [`mma8451.c`](icesio.X/mma8451.c)        | MMA8451 accelerometer (based on [yangosoft/pic_mma8451](https://github.com/yangosoft/pic_mma8451)) |
 | [`compass.c`](icesio.X/compass.c)        | HMC5883L compass (disabled for now)                                 |
@@ -93,6 +95,7 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 - [x] Setting time and date with the side buttons or the keypad
 - [x] Rate correction in s/day, stored in EEPROM
 - [x] Key click on the buzzer
+- [x] RGB backlight on any key press, off 3 s after the last key (LED driver shut down in between)
 - [x] Screens switched with MODE (time, keypad test), back to the time after 2 min idle
 - [x] CPU asleep between 100 ms ticks (Timer0 on LFINTOSC wakes it; LCD and RTCC keep running)
 - [x] 4×4 keypad driver (test mode shows the pressed key)
@@ -179,6 +182,8 @@ Compile-time switches, all at the top of their source files:
 |---------------------|-------------|---------|------------------------------------------------------------|
 | `CLOCK_24H`         | `clock.c`   | `1`     | 24-hour display; `0` for 12-hour with AM/PM                 |
 | `KEY_BEEP`          | `main.c`    | `1`     | click on every button / key press                          |
+| `BACKLIGHT_S`       | `backlight.c` | `3`   | backlight stays on after the last key, s                   |
+| `BACKLIGHT_R/G/B`   | `backlight.c` | `24`  | backlight colour, PWM 0..31 per channel                    |
 | `MODE_RETURN_S`     | `mode.c`    | `120`   | back to the time screen after this many seconds idle       |
 | `KEYPAD_ROW_K2`     | `keypad.c`  | `1`     | scan the bottom row on RG1; `0` keeps RG1 as UART TX       |
 | `SET_TIMEOUT_S`     | `clock.c`   | `60`    | leave setting mode after this many seconds                 |
