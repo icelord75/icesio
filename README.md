@@ -78,6 +78,9 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 | [`keytest.c`](icesio.X/keytest.c)        | keypad test screen (`DEBUG` builds and the emulator only)           |
 | [`alarm.c`](icesio.X/alarm.c)            | alarms, snooze, hourly signal; settings in the data EEPROM          |
 | [`alarmui.c`](icesio.X/alarmui.c)        | alarm screens: A1…A5, hourly signal, signal kind                    |
+| [`stopwatch.c`](icesio.X/stopwatch.c)    | stopwatch with split and lap; RTCC-second time base for the timers  |
+| [`timer.c`](icesio.X/timer.c)            | 3 countdown timers, their rhythms and colours; settings in EEPROM   |
+| [`timerui.c`](icesio.X/timerui.c)        | timer screens: t1…t3, setting duration, repeat, sound, colour       |
 | [`clock.c`](icesio.X/clock.c)            | time screen and time / date setting                                 |
 | [`rtc.c`](icesio.X/rtc.c)                | direct RTCC register access (replaces the MCC `RTCC_TimeGet/Set`)   |
 | [`buttons.c`](icesio.X/buttons.c)        | MODE / PRGM debouncing, auto-repeat                                 |
@@ -99,15 +102,20 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 - [x] Setting time and date with the side buttons or the keypad
 - [x] Rate correction in s/day, stored in EEPROM
 - [x] Upper digits show the date or the weekday, weekday names in Russian or English
+- [x] 24- or 12-hour display (AM / PM signs), also on the alarm screens
 - [x] Key click on the buzzer
 - [x] RGB backlight driver (lighting on key presses is switched off for now: how it should work is a TODO)
-- [x] Screens switched with MODE (time, alarm), back to the time after 2 min idle
+- [x] Screens switched with MODE (time, alarm, stopwatch, timer), back to the time after 2 min idle on the alarm screens
 - [x] 5 alarms with days (every day, Mon–Fri, Sat–Sun or one weekday), snooze 5 min × 3, sound / sound and
   light / light only; hourly signal with a configurable window of hours
 - [x] CPU asleep between 100 ms ticks (Timer0 on LFINTOSC wakes it; LCD and RTCC keep running)
 - [x] 4×4 keypad driver (test mode shows the pressed key)
 - [x] RGB LED, BME280, MMA8451 and HMC5883L drivers
-- [ ] Alarms, stopwatch, timer, calculator… — see the [roadmap](#roadmap)
+- [x] Stopwatch to 1/10 s with split and lap, up to 99:59:59.9; seconds from the RTCC, so it does not
+  drift with the LFINTOSC tick
+- [x] 3 countdown timers up to 23:59:59, running in the background, each with repeat, its own rhythm
+  (4 kinds or silent) and backlight colour (7 or none)
+- [ ] Calculator, sensors… — see the [roadmap](#roadmap)
 
 ### Using the watch
 
@@ -122,8 +130,8 @@ date:   D D - M M - Y Y               shown while setting the date
 | Mode        | Button   | Action                                                                 |
 |-------------|----------|------------------------------------------------------------------------|
 | Time        | **PRGM** | enter setting mode                                                     |
-| Any screen  | **MODE** | next screen: time → alarm → time (not while setting)                   |
-| Setting     | **PRGM** | next field: hour → minute → second → year → month → day → rate correction → done |
+| Any screen  | **MODE** | next screen: time → alarm → stopwatch → timer → time (not while setting) |
+| Setting     | **PRGM** | next field: hour → minute → second → 24H / 12H → year → month → day → rate correction → upper digits → language → done |
 | Setting     | **MODE** | +1 to the blinking field; hold to scroll                               |
 | Seconds     | **MODE** | reset to `00` and start the clock right away — press it on the time signal |
 | Setting     | **0…9**  | type the field: two digits set it and jump to the next field (`1_` after the first digit) |
@@ -154,6 +162,29 @@ signal:  S O U n d           A L      SOUnd / bOtH / LIGHt
 On the time screen **ALM** shows that an alarm is on (it blinks while snoozed) and **SIG** that the hourly
 signal is on. An alarm rings in any screen, even while the time is being set.
 
+### Stopwatch and timers
+
+```
+stopwatch:  H : M M . S S . t     S t      "St"; while a split is shown: lap number 01…99
+lap:        H L M M . S S . t     0 2      "L": time of this lap only
+timer:      H H : M M   S S       t 1      time left; the colon blinks while it runs
+```
+
+| Screen    | Key        | Action                                                                  |
+|-----------|------------|-------------------------------------------------------------------------|
+| Stopwatch | **=**      | start / stop                                                            |
+| Stopwatch | **.**      | running: split (the reading stops, counting goes on); again: running time |
+| Stopwatch | **+**      | while a split is shown: split ↔ lap                                     |
+| Stopwatch | **−**      | stopped: reset                                                          |
+| Timer     | **+ / −**, **1…3** | next / previous timer, timer 1…3                                |
+| Timer     | **=**      | start / pause                                                           |
+| Timer     | **.**      | paused: back to the set duration                                        |
+| Timer     | **PRGM**   | set: hours → minutes → seconds → repeat (`rEP`) → sound (`SOUnd oF`, `1…4`) → colour (`CoL oFF`, `rEd grn bLu yEL CyA PnK uHt`) |
+| Ringing   | any key    | stop (timers ring 10 s, one after another, after any alarm)            |
+
+The stopwatch and the timers keep counting on any screen. A new sound or colour plays for a second
+while it is chosen. **SIG** on the timer screen means that the timer repeats.
+
 Keypad (from the goodwatch firmware for the same module, matches the CA-53W):
 
 |        | K6 | K7 | K8 | K9 |
@@ -163,7 +194,7 @@ Keypad (from the goodwatch firmware for the same module, matches the CA-53W):
 | **K3** | 1  | 2  | 3  | −  |
 | **K2** | 0  | .  | =  | +  |
 
-The keypad test screen (one MODE press from the time) shows the last pressed key as `KEY    7`, to check
+The keypad test screen (`DEBUG` builds and the emulator; the last screen before the time) shows the last pressed key as `KEY    7`, to check
 this layout on the board. It returns to the time after 2 minutes without a press.
 
 Typed values are checked: hours 00–23, minutes and seconds 00–59, year 00–99, month 01–12, and the day
@@ -331,10 +362,10 @@ schematic.png          schematic, rev. V2
 - **Perpetual calendar** up to 2199
 - **Calculator:** infix, prefix or RPN (configurable), ±9.9999999 × 10<sup>99</sup> (8-digit mantissa)
 - **Alarm:** 5 daily + 5 weekly alarms, hourly signal
-- **Stopwatch:** 5 stopwatches up to 23:59:59.99, 0.01 s resolution
-- **Timer:** 5 countdown timers up to 99:59:59
+- **Stopwatch:** ~~1/10 s, split and lap~~ (done); 0.01 s resolution
+- **Timer:** ~~3 countdown timers up to 23:59:59~~ (done)
 - **Signals:** RTTTL melodies for alarms and timers; minute repeater
-- **Backlight:** full RGB, separate colours for alarms and timers
+- **Backlight:** full RGB, ~~separate colours for timers~~ (done) and for alarms
 - **Sun and Moon:** sunrise / sunset (latitude presets + time zone), precise Moon phase, equation of time
 - **Accelerometer:** tap control, tilt sensor, speedometer, 0–100 km/h timing
 - **Compass:** regular compass, angle finder

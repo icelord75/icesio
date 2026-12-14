@@ -15,6 +15,7 @@
 #include "i2c.h"
 #include "app.h"
 #include "alarm.h"
+#include "timer.h"
 
 struct port_h PORTHbits = {1, 1};
 struct pullups_h WPUHbits;
@@ -39,6 +40,9 @@ static bool eeprom_dirty;
 static struct tm watch = {.tm_year=2019, .tm_mon=3, .tm_mday=10,
                           .tm_hour=19, .tm_sec=26};
 static unsigned phase_ms, beep_ms, clicks, errors;
+/* Real length of a main tick, ms: LFINTOSC is off by a few per cent.
+   ICESIO_TICK_REAL_MS=95 makes the tick fast against the RTCC. */
+static unsigned tick_real_ms = TICK_MS;
 static bool tone_on;                    /* Beep_Start() .. Beep_Stop() */
 static unsigned tone_ticks;             /* ticks with a tone in the last request */
 
@@ -176,7 +180,7 @@ static void AdvanceClock(void)
         rtcc_stopped = false;
         phase_ms = 0;
     }
-    phase_ms += TICK_MS;
+    phase_ms += tick_real_ms;
     if (phase_ms < 1000) return;
     phase_ms -= 1000;
     LoadWatch();
@@ -218,12 +222,14 @@ static void Show(void)
            "\"%04d-%02d-%02d %02d:%02d:%02d\",\"setting\":%s,"
            "\"beepMs\":%u,\"clicks\":%u,\"errors\":%u,"
            "\"alarm\":{\"ringing\":%s,\"snoozed\":%s,\"toneTicks\":%u},"
+           "\"timer\":{\"ringing\":%u},"
            "\"led\":{\"on\":%s,\"current\":%u,\"r\":%u,\"g\":%u,\"b\":%u},"
            "\"i2c\":{\"writes\":%u,\"nacks\":%u,\"ok\":%s},\"segments\":[",
            (unsigned)TICK_MS, elapsed_ms, watch.tm_wday, watch.tm_year, watch.tm_mon, watch.tm_mday,
            watch.tm_hour, watch.tm_min, watch.tm_sec,
            Clock_IsSetting() ? "true" : "false", beep_ms, clicks, errors,
            Alarm_Ringing() ? "true" : "false", Alarm_Snoozed() ? "true" : "false", tone_ticks,
+           Timer_Ringing(),
            ncp.running ? "true" : "false", ncp.current, ncp.pwm[2], ncp.pwm[1], ncp.pwm[0],
            i2c_writes, i2c_nacks, I2C_BusOk() ? "true" : "false");
     for (size_t i = 0; i < sizeof Display; i++) {
@@ -262,6 +268,8 @@ int main(int argc, char **argv)
         }
         fclose(file);
     }
+    const char *real = getenv("ICESIO_TICK_REAL_MS");
+    if (real && atoi(real) >= 50 && atoi(real) <= 200) tick_real_ms = (unsigned)atoi(real);
     const char *fault = getenv("ICESIO_I2C_FAULT");
     if (fault && strcmp(fault, "nack") == 0) bus_fault = BUS_NACK;
     if (fault && strcmp(fault, "stuck") == 0) bus_fault = BUS_STUCK;
@@ -272,6 +280,7 @@ int main(int argc, char **argv)
     Keypad_Init();
     Clock_Init();
     Alarm_Init();
+    Timer_Init();
     Mode_Init();
     Mode_Tick(0, 0);
     Show();

@@ -24,11 +24,14 @@ class ModelTests(unittest.TestCase):
         self.eeprom = Path(temporary.name) / "eeprom"
         self.start()
 
-    def start(self, i2c_fault=None):
+    def start(self, i2c_fault=None, tick_real_ms=None):
         env = dict(os.environ)
         env.pop("ICESIO_I2C_FAULT", None)
+        env.pop("ICESIO_TICK_REAL_MS", None)
         if i2c_fault:
             env["ICESIO_I2C_FAULT"] = i2c_fault
+        if tick_real_ms:
+            env["ICESIO_TICK_REAL_MS"] = str(tick_real_ms)
         self.process = subprocess.Popen(
             [self.binary, self.eeprom], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, text=True, env=env,
@@ -48,6 +51,12 @@ class ModelTests(unittest.TestCase):
         self.state = json.loads(self.process.stdout.readline())
         return self.state
 
+    def run_ticks(self, count):
+        """Any number of ticks, in requests of at most 600"""
+        while count > 0:
+            self.tick(min(count, 600))
+            count -= 600
+
     def tap(self, control):
         buttons = {"MODE": 1, "PRGM": 2}.get(control, 0)
         keys = 0 if buttons else 1 << "789/456*123-0.=+".index(control)
@@ -63,8 +72,8 @@ class ModelTests(unittest.TestCase):
         return self.state["segments"][3:5] == [6, 63]
 
     def keypad_test(self):
-        self.tap("MODE")                                # time -> alarm
-        self.tap("MODE")                                # alarm -> keypad test
+        for _ in range(4):
+            self.tap("MODE")                            # time -> alarm -> stopwatch -> timer -> keypad test
         self.assertEqual(self.state["segments"][-2:], [64, 64])
 
     def set_time(self, hour, minute, second):
@@ -81,8 +90,11 @@ class ModelTests(unittest.TestCase):
         self.type_keys(f"{hour:02}{minute:02}")
         self.type_keys("+" * day_steps)
         self.tap(".")
-        self.tap("MODE")                                # -> keypad test
-        self.tap("MODE")                                # -> time
+        self.alarm_to_time()
+
+    def alarm_to_time(self):
+        for _ in range(4):
+            self.tap("MODE")                            # -> stopwatch -> timer -> keypad test -> time
 
     def minutes(self, count):
         for _ in range(count):
@@ -120,13 +132,13 @@ class ModelTests(unittest.TestCase):
 
     def test_correction_persists_and_changes_rate(self):
         self.tap("PRGM")
-        self.type_keys("======+.")
+        self.type_keys("=======+.")
         image = self.eeprom.read_bytes()
         self.assertEqual(image[:3], bytes([0xC5, 1, 0]))
         self.stop(self.process)
         self.start()
         self.tap("PRGM")
-        self.type_keys("======")
+        self.type_keys("=======")
         self.assertEqual(self.state["segments"][-1], 6)
         self.type_keys(".")
         self.tick()
@@ -143,7 +155,7 @@ class ModelTests(unittest.TestCase):
                                  (2027, 2, 18), (2028, 2, 29), (2099, 12, 31), (2048, 7, 4)):
             with self.subTest(date=f"{year}-{month:02}-{day:02}"):
                 self.tap("PRGM")
-                self.type_keys("===")                   # to the date fields
+                self.type_keys("====")                   # to the date fields
                 self.type_keys(f"{year % 100:02}{month:02}{day:02}.")
                 self.tick()
                 expected = datetime(year, month, day).isoweekday() % 7   # 0 = Sunday
@@ -163,16 +175,16 @@ class ModelTests(unittest.TestCase):
         }
         def set_date(day):
             self.tap("PRGM")
-            self.type_keys(f"==={26:02}12{day:02}.")            # Monday 14.12.2026 + n
+            self.type_keys(f"===={26:02}12{day:02}.")            # Monday 14.12.2026 + n
         set_date(14)
         self.assertEqual(self.state["segments"][2:5], [0, 6, 102])         # date "14" by default
         self.tap("PRGM")
-        self.type_keys("=======+.")                             # upper digits: dAY
+        self.type_keys("========+.")                             # upper digits: dAY
         self.assertEqual(self.eeprom.read_bytes()[3], 0x01)
         for lang in ("ru", "en"):
             if lang == "en":
                 self.tap("PRGM")
-                self.type_keys("========+.")                  # language: En
+                self.type_keys("=========+.")                  # language: En
                 self.assertEqual(self.eeprom.read_bytes()[3], 0x03)
             for n in range(7):
                 with self.subTest(lang=lang, day=14 + n):
@@ -181,6 +193,37 @@ class ModelTests(unittest.TestCase):
         self.stop(self.process)
         self.start()                                            # kept in the EEPROM
         self.assertEqual(self.state["segments"][2:5], names["en"][6])
+
+    def test_12_hour_display_with_am_pm(self):
+        self.tap("PRGM")
+        self.type_keys("===+.")                          # after the seconds: 24H -> 12H
+        self.assertEqual(self.eeprom.read_bytes()[3] & 0x04, 0x04)
+        for hour, shown, sign in ((0, 12, 1), (9, 9, 1), (12, 12, 2), (13, 1, 2), (23, 11, 2)):
+            with self.subTest(hour=hour):
+                self.set_time(hour, 30, 0)
+                self.assertEqual(self.pair(0), shown)
+                self.assertEqual(self.state["segments"][0] & 3, sign)   # AM = 1, PM = 2
+                if shown < 10:
+                    self.assertEqual(self.state["segments"][5], 0)      # no leading zero
+        self.tap("PRGM")                                # setting: hours typed as 00..23
+        self.type_keys("1")
+        self.tap("4")
+        self.assertEqual(self.state["segments"][0] & 3, 2)              # 14 -> PM
+        self.tap(".")
+        self.set_alarm(1, 19, 15)                       # alarm screen in 12 h
+        self.tap("MODE")
+        self.tap("1")
+        self.assertEqual(self.pair(0), 7)
+        self.assertEqual(self.state["segments"][0] & 0x13, 0x10 | 2)    # ALM and PM
+        self.alarm_to_time()
+        self.stop(self.process)
+        self.start()                                    # kept in the EEPROM
+        self.assertIn(self.state["segments"][0] & 3, (1, 2))
+        self.tap("PRGM")
+        self.type_keys("===+.")                  # back to 24H
+        self.set_time(13, 0, 0)
+        self.assertEqual(self.pair(0), 13)
+        self.assertEqual(self.state["segments"][0] & 3, 0)
 
     def test_no_backlight_on_keys(self):
         # BACKLIGHT_ON_KEYS is off until we decide how the backlight should work
@@ -238,7 +281,7 @@ class ModelTests(unittest.TestCase):
     def test_alarm_days(self):
         self.set_alarm(3, 7, 0, day_steps=1)                    # Mon-Fri
         self.tap("PRGM")
-        self.type_keys("===261219.")                            # Saturday 19.12.2026
+        self.type_keys("====261219.")                            # Saturday 19.12.2026
         self.set_time(6, 59, 0)
         self.assertFalse(self.wait_ring(3 * 60))                # Saturday
         self.minutes(24 * 60)
@@ -262,7 +305,7 @@ class ModelTests(unittest.TestCase):
         self.tap("MODE")
         self.type_keys("+++++")                                 # A1 -> Hr
         self.tap(".")                                           # on, window 08..22 by default
-        self.tap("MODE"); self.tap("MODE")
+        self.alarm_to_time()
         for hour, inside in ((8, True), (21, True), (22, False), (23, False), (7, True)):
             with self.subTest(hour=hour + 1):
                 self.set_time(hour, 59, 58)
@@ -276,7 +319,7 @@ class ModelTests(unittest.TestCase):
         self.tap(".")                                           # on
         self.tap("PRGM")
         self.type_keys("2206")                                  # 22..06
-        self.tap("MODE"); self.tap("MODE")
+        self.alarm_to_time()
         for hour, inside in ((22, True), (2, True), (6, False), (5, True), (12, False)):
             with self.subTest(hour=(hour + 1) % 24):
                 self.set_time(hour, 59, 58)
@@ -287,7 +330,7 @@ class ModelTests(unittest.TestCase):
         self.tap("MODE")
         self.type_keys("++++++")                                # AL: signal kind
         self.type_keys("..")                                    # SOUnd -> bOtH -> LIGHt
-        self.tap("MODE"); self.tap("MODE")
+        self.alarm_to_time()
         self.set_alarm(1, 7, 0)
         self.set_time(6, 59, 58)
         self.assertTrue(self.wait_ring(5))
@@ -308,7 +351,7 @@ class ModelTests(unittest.TestCase):
                 for _ in range(6):
                     self.tap("+")                       # -> AL: signal kind
                 self.tap(".")                           # SOUnd -> bOtH
-                self.tap("MODE"); self.tap("MODE")
+                self.alarm_to_time()
                 self.set_alarm(5, 7, 0)
                 self.set_time(6, 59, 58)
                 self.assertTrue(self.wait_ring(5))
@@ -324,6 +367,198 @@ class ModelTests(unittest.TestCase):
                 self.assertFalse(self.lit())
                 self.assertEqual(self.state["i2c"]["ok"], fault != "stuck")
 
+    # ---------- stopwatch and timers ----------
+
+    DIGITS = [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x27, 0x7F, 0x6F]
+
+    def digit(self, index):
+        """Main digit 0..7 as a number (blank = 0), the DP ignored"""
+        value = self.state["segments"][5 + index] & 0x7F
+        return 0 if value == 0 else self.DIGITS.index(value)
+
+    def pair(self, index):
+        return self.digit(index) * 10 + self.digit(index + 1)
+
+    def stopwatch_reading(self):
+        """Tenths shown: h:mm.ss.t"""
+        h, m, s = self.pair(0), self.pair(3), self.pair(5)
+        return ((h * 60 + m) * 60 + s) * 10 + self.digit(7)
+
+    def timer_left(self):
+        return (self.pair(0) * 60 + self.pair(3)) * 60 + self.pair(6)
+
+    def to_stopwatch(self):
+        self.tap("MODE"); self.tap("MODE")
+        self.assertEqual(self.state["segments"][3:5], [0x6D, 0x78])     # "St"
+
+    def to_timer(self):
+        for _ in range(3):
+            self.tap("MODE")
+        self.assertEqual(self.state["segments"][3], 0x78)              # "t"
+
+    def test_stopwatch_counts_tenths_on_rtcc_seconds(self):
+        self.to_stopwatch()
+        self.assertEqual(self.stopwatch_reading(), 0)
+        self.tap("=")                                   # key on the 1st tick of 4
+        self.run_ticks(1249)
+        self.tap("=")
+        self.assertIn(self.stopwatch_reading(), range(1250, 1254))  # 125.0 s + the taps
+        stopped = self.stopwatch_reading()
+        self.tick(77)                                   # stopped: stays
+        self.assertEqual(self.stopwatch_reading(), stopped)
+        self.tap("=")                                   # on from the shown tenth
+        self.run_ticks(36000)                           # one hour
+        self.tap("=")
+        self.assertIn(self.stopwatch_reading() - stopped, range(36000, 36006))
+        self.tap("-")                                   # reset
+        self.assertEqual(self.stopwatch_reading(), 0)
+
+    def test_stopwatch_follows_the_rtcc_when_the_tick_drifts(self):
+        for real in (93, 108):                          # LFINTOSC 7 % fast, 8 % slow
+            with self.subTest(tick_ms=real):
+                self.stop(self.process)
+                self.start(tick_real_ms=real)
+                self.to_stopwatch()
+                self.tap("=")
+                ticks = 36000 * 100 // real            # one hour of the RTCC
+                self.run_ticks(ticks)
+                self.tap("=")
+                rtcc_tenths = (ticks + 4) * real // 100
+                # ticks alone would be off by 7-8 % (~4-5 minutes)
+                self.assertLessEqual(abs(self.stopwatch_reading() - rtcc_tenths), 2)
+                self.tap("-")
+
+    def test_stopwatch_split_and_lap(self):
+        self.to_stopwatch()
+        self.tap("=")
+        self.tick(100)
+        self.tap(".")                                   # split 1 at ~10 s
+        split1 = self.stopwatch_reading()
+        self.assertEqual(self.state["segments"][3:5], [0x3F, 0x06])     # lap 01
+        self.tick(50)
+        self.assertEqual(self.stopwatch_reading(), split1)              # frozen
+        self.tap(".")                                   # running time again
+        self.assertGreater(self.stopwatch_reading(), split1 + 50)
+        self.tick(196)
+        self.tap(".")                                   # split 2 at ~30 s
+        split2 = self.stopwatch_reading()
+        self.assertEqual(self.state["segments"][3:5], [0x3F, 0x5B])     # lap 02
+        self.assertIn(split2 - split1, range(250, 256))     # 50 + 4 (tap) + 196 + 4
+        self.tap("+")                                   # lap: this lap only, "L"
+        self.assertEqual(self.stopwatch_reading(), split2 - split1)
+        self.assertEqual(self.state["segments"][7], 0x38)
+        self.tap("+")
+        self.assertEqual(self.stopwatch_reading(), split2)
+        self.tap("-")                                   # running: no reset
+        self.assertEqual(self.state["errors"], 1)
+        self.tap("=")
+        self.tap("-")
+        self.assertEqual(self.stopwatch_reading(), 0)
+        self.assertEqual(self.state["segments"][3:5], [0x6D, 0x78])     # "St", laps gone
+
+    def test_stopwatch_stops_at_99_hours(self):
+        self.to_stopwatch()
+        self.tap("=")
+        self.run_ticks(100 * 3600 * 10)
+        self.assertEqual(self.stopwatch_reading(), (99 * 3600 + 59 * 60 + 59) * 10 + 9)
+        self.tap("=")                                   # full: reset first
+        self.assertEqual(self.state["errors"], 1)
+
+    def set_timer(self, number, hms, extra=""):
+        """On the timer screen: timer `number` to hh mm ss, then `extra`
+        keys on the repeat / sound / colour fields, then done"""
+        self.tap(str(number))
+        self.tap("PRGM")
+        self.type_keys(hms + extra + ".")
+
+    def test_timer_rings_with_its_sound_and_colour(self):
+        self.to_timer()
+        self.set_timer(1, "000005")
+        self.assertEqual(self.timer_left(), 5)
+        self.tap("=")
+        self.tick(30)
+        self.assertIn(self.timer_left(), (1, 2))        # counting down
+        self.tick(25)
+        self.assertTrue(self.state["timer"]["ringing"])
+        led = self.state["led"]
+        tone, lit = 0, False
+        for _ in range(10):                             # one second of the ring
+            self.tick(1)
+            tone += self.state["alarm"]["toneTicks"]
+            led = self.state["led"]
+            lit = lit or (led["on"] and led["r"] == 31 and led["g"] == 0 and led["b"] == 0)
+        self.assertEqual(tone, 2)                       # rhythm 1: two short
+        self.assertTrue(lit)                            # timer 1: red by default
+        self.tap("5")                                   # any key stops it
+        self.assertFalse(self.state["timer"]["ringing"])
+        self.assertFalse(self.lit())
+        self.assertEqual(self.timer_left(), 5)          # back to its duration, stopped
+        self.tick(30)
+        self.assertEqual(self.timer_left(), 5)
+
+    def test_timer_settings_preview_and_eeprom(self):
+        self.to_timer()
+        self.tap("2")
+        self.tap("PRGM")
+        self.type_keys("011530")                        # 1:15 30
+        self.tap("+")                                   # repeat on
+        self.tap("=")
+        self.tick(30)                                   # rhythm 2 preview done
+        self.tap("4")                                   # sound 4: plays at once
+        self.assertGreater(self.state["alarm"]["toneTicks"], 0)
+        self.tick(20)
+        self.tap("=")
+        self.tap("6")                                   # colour 6: pink = red + blue
+        led = self.state["led"]
+        self.assertTrue(led["on"] and led["r"] == 31 and led["g"] == 0 and led["b"] == 31)
+        self.tap(".")
+        self.assertEqual(self.timer_left(), (1 * 60 + 15) * 60 + 30)
+        self.assertEqual(self.state["segments"][0] & 8, 8)             # SIG: repeats
+        image = self.eeprom.read_bytes()
+        self.assertEqual(image[0x30], 0xB3)
+        self.assertEqual(tuple(image[0x31 + 4: 0x31 + 8]), (1, 15, 30, 0x80 | 0x60 | 4))
+        self.stop(self.process)
+        self.start()
+        self.to_timer()
+        self.tap("2")
+        self.assertEqual(self.timer_left(), (1 * 60 + 15) * 60 + 30)
+
+    def test_three_timers_ring_in_turn_and_repeat(self):
+        self.to_timer()
+        self.set_timer(1, "000004")
+        self.set_timer(2, "000004", "+")                # repeats
+        self.set_timer(3, "000004")
+        for n in "123":
+            self.tap(n)
+            self.tap("=")
+        self.tick(40)
+        rung = []
+        for _ in range(3):
+            self.assertTrue(self.state["timer"]["ringing"])
+            rung.append(self.state["timer"]["ringing"])
+            self.tap("0")                               # stop; the next one is due within a second
+            self.tick(12)
+        self.assertEqual(rung, [1, 2, 3])               # in turn
+        self.assertEqual(self.state["timer"]["ringing"], 2)     # timer 2 has gone round again
+        self.tap("0")
+        self.tap("2"); self.tap("=")                    # pause timer 2
+        self.tick(60)
+        self.assertFalse(self.state["timer"]["ringing"])
+
+    def test_timer_waits_for_a_ringing_alarm(self):
+        self.set_alarm(1, 7, 0)
+        self.set_time(6, 59, 50)
+        self.to_timer()
+        self.set_timer(1, "000015")
+        self.tap("=")                                   # due ~07:00:10, the alarm rings till ~07:00:20
+        self.assertTrue(self.wait_ring(30))
+        self.tick(150)                                  # ~07:00:15: the timer is due
+        self.assertTrue(self.state["alarm"]["ringing"])
+        self.assertFalse(self.state["timer"]["ringing"])
+        self.tap("PRGM")                                # alarm off
+        self.tick(2)
+        self.assertFalse(self.state["alarm"]["ringing"])
+        self.assertTrue(self.state["timer"]["ringing"])
 
 if __name__ == "__main__":
     unittest.main()

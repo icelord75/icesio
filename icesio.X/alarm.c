@@ -30,6 +30,7 @@
 #include "led.h"
 #include "mode.h"
 #include "alarm.h"
+#include "clock.h"
 
 #define ALARM_RING_S        20
 #define SNOOZE_MIN          5
@@ -161,10 +162,10 @@ static void DrawRinging(bool lit)
         ClearDisplay();
         LCD_Upper('A', (char)('0' + ringing));
         if (lit) {
-                LCD_Put2(&Display.digit0, &Display.digit1, a->hour, true);
+                Clock_PutHour(a->hour, false);
                 LCD_Put2(&Display.digit3, &Display.digit4, a->minute, false);
                 Display.sign2 = COLON;
-                Display.sign1 = ALM;
+                Display.sign1 |= ALM;
         }
         DrawDisplay();
 }

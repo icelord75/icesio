@@ -13,6 +13,8 @@
 #include "clock.h"
 #include "keytest.h"
 #include "alarmui.h"
+#include "stopwatch.h"
+#include "timerui.h"
 #include "debug.h"
 #include "mode.h"
 
@@ -22,6 +24,8 @@
 static const ModeDef modes[] = {
         { Clock_Enter,   Clock_Tick,   Clock_IsSetting, false },   // must be first
         { AlarmUi_Enter, AlarmUi_Tick, AlarmUi_IsSetting, true  },
+        { Stopwatch_Enter, Stopwatch_Tick, NULL,          false },   // stays while it runs
+        { TimerUi_Enter, TimerUi_Tick, TimerUi_IsSetting, false },
 #if defined(DEBUG) || defined(ICESIO_KEYTEST)   // board check; the emulator keeps it too
         { KeyTest_Enter, KeyTest_Tick, NULL,            true  },
 #endif

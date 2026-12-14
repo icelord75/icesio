@@ -14,6 +14,8 @@
 #include "backlight.h"
 #include "mode.h"
 #include "alarm.h"
+#include "stopwatch.h"
+#include "timer.h"
 #include "app.h"
 
 #define KEY_BEEP            1   // 1 - click the buzzer on every button / key press (not on auto-repeat)
@@ -32,7 +34,10 @@ void App_Tick(void)
         Backlight_Tick(Buttons_Held() || Keypad_Held() || key);
 #endif
 
-        // A ringing alarm owns the screen and the keys; otherwise the current screen
-        if (!Alarm_Tick(pressed, key))
+        // Stopwatch and timers count in the background, on RTCC seconds
+        Timer_Count(Stopwatch_Count());
+
+        // A ringing alarm or timer owns the screen and the keys; otherwise the current screen
+        if (!Alarm_Tick(pressed, key) && !Timer_Tick(pressed, key))
                 Mode_Tick(pressed, key);
 }

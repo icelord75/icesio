@@ -36,6 +36,9 @@
       <itemPath>rtc.h</itemPath>
       <itemPath>alarm.h</itemPath>
       <itemPath>alarmui.h</itemPath>
+      <itemPath>stopwatch.h</itemPath>
+      <itemPath>timer.h</itemPath>
+      <itemPath>timerui.h</itemPath>
       <itemPath>lcd.h</itemPath>
       <itemPath>led.h</itemPath>
       <itemPath>bme280.h</itemPath>
@@ -84,6 +87,9 @@
       <itemPath>rtc.c</itemPath>
       <itemPath>alarm.c</itemPath>
       <itemPath>alarmui.c</itemPath>
+      <itemPath>stopwatch.c</itemPath>
+      <itemPath>timer.c</itemPath>
+      <itemPath>timerui.c</itemPath>
       <itemPath>mode.c</itemPath>
       <itemPath>keytest.c</itemPath>
       <itemPath>power.c</itemPath>

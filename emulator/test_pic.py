@@ -104,7 +104,16 @@ class PicTests(unittest.TestCase):
         self.assertLess(ram, RAM_BYTES * 9 // 10, f"data memory {ram} bytes")
 
     def test_main_loop_fits_in_the_tick(self):
+        self.check_loop_work(self.model())
+
+    def test_main_loop_fits_with_the_stopwatch_running(self):
         model = self.model()
+        self.press(model, 1)                                    # time -> alarm
+        self.press(model, 1)                                    # -> stopwatch
+        self.press(model, 0, "=")                               # start: redraws every tick
+        self.check_loop_work(model)
+
+    def check_loop_work(self, model):
         model.mdb.command(f"break *0x{self.poll:x}")
         polls = []
         while len(polls) < 14:                          # covers a display redraw
@@ -151,7 +160,8 @@ class PicTests(unittest.TestCase):
         self.press(model, 2)                                    # PRGM: set alarm 1
         for key in "0700.":
             self.press(model, 0, key)
-        self.press(model, 1)                                    # back to the time
+        for _ in range(3):
+            self.press(model, 1)                                # -> stopwatch -> timer -> time
         # Monday 14.12.2026 06:59:58
         model.mdb.command("write /r 0xc10 0x26 0x12 0x01 0x14 0x06 0x59 0x58")
         tones = []
@@ -165,6 +175,22 @@ class PicTests(unittest.TestCase):
         self.assertGreaterEqual(len(beeps), 4, tones)           # beep-beep-beep-beep...
         self.assertEqual({t["hz"] for t in beeps}, {4167})
         self.assertFalse(rings, f"unexpected tone lengths: {rings}")
+
+    def test_timer_rings_with_its_rhythm(self):
+        model = self.model()
+        for _ in range(3):
+            self.press(model, 1)                                # time -> alarm -> stopwatch -> timer
+        self.press(model, 2)                                    # PRGM: set timer 1
+        for key in "000003.":                                   # 0:00 03
+            self.press(model, 0, key)
+        self.press(model, 0, "=")                               # start
+        tones = []
+        for _ in range(60):
+            model.advance(1)
+            tones += model.beeps
+        beeps = [t for t in tones if 80 <= t["ms"] <= 180]
+        self.assertGreaterEqual(len(beeps), 4, tones)           # rhythm 1: two short a second
+        self.assertEqual({t["hz"] for t in beeps}, {4167})
 
     def test_rtcc_counts_across_new_year(self):
         model = self.model()

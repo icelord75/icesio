@@ -7,16 +7,18 @@
  *   Time mode:     PRGM - enter setting mode
  *                  MODE - next screen (mode.c)
  *   Setting mode:  PRGM - next field:
- *                         hour -> minute -> second -> year -> month -> day ->
- *                         rate correction (COR) -> upper digits (dAtE / dAY)
- *                         -> weekday language (rU / En) -> exit
+ *                         hour -> minute -> second -> 24H / 12H -> year ->
+ *                         month -> day -> rate correction (COR) ->
+ *                         upper digits (dAtE / dAY) -> weekday language (rU / En)
+ *                         -> exit
  *                  MODE - change the blinking field (+1, hold for auto-repeat);
  *                         on seconds - reset to 00 and start the clock
  *                         right away (press it on the time signal)
  *   Keypad in setting mode:
  *                  0..9 - type the field: two digits set it and move on to
  *                         the next field ("1_" after the first digit);
- *                         hours are typed as 00..23, the year as 00..99;
+ *                         hours are typed as 00..23 (also in 12H: "14"
+ *                         shows " 2" PM), the year as 00..99;
  *                         typing seconds starts the clock at hh:mm:ss
  *                  =    - like PRGM (a single typed digit is taken as 0x)
  *                  + -  - change the field by one (on seconds: reset to 00)
@@ -52,7 +54,6 @@
 #define Put2 LCD_Put2
 #include "clock.h"
 
-#define CLOCK_24H           1   // 1 - 24-hour display, 0 - 12-hour display with AM/PM signs
 #define SET_TIMEOUT_S       60  // leave setting mode after this many seconds without a press
 
 /* Rate correction: the RTCC runs from MFINTOSC (no 32 kHz crystal), which can
@@ -76,19 +77,21 @@
 #define CLK_SET_HOUR    1
 #define CLK_SET_MIN     2
 #define CLK_SET_SEC     3
-#define CLK_SET_YEAR    4
-#define CLK_SET_MON     5
-#define CLK_SET_DAY     6
-#define CLK_SET_COR     7
-#define CLK_SET_TOP     8       // upper digits on the time screen: date / weekday
-#define CLK_SET_LANG    9       // weekday names: RU / EN
+#define CLK_SET_H12     4       // 24-hour / 12-hour with AM, PM
+#define CLK_SET_YEAR    5
+#define CLK_SET_MON     6
+#define CLK_SET_DAY     7
+#define CLK_SET_COR     8
+#define CLK_SET_TOP     9       // upper digits on the time screen: date / weekday
+#define CLK_SET_LANG    10      // weekday names: RU / EN
 #define CLK_LAST_FIELD  CLK_SET_LANG
 
 /* Display preferences, one byte in data EEPROM after the rate correction */
 #define EE_PREFS            0xF003
 #define PREF_WEEKDAY        0x01        // upper digits show the weekday, not the date
 #define PREF_ENGLISH        0x02        // weekday names in English
-#define PREF_MASK           0x03
+#define PREF_12H            0x04        // 12-hour display with AM / PM
+#define PREF_MASK           0x07
 typedef uint8_t ClockState;
 
 static ClockState state = CLK_TIME;
@@ -301,16 +304,29 @@ static void CorrInput(uint8_t pressed, char key)
 
 /* ---------- display ---------- */
 
+/* Hour in digits 0-1, tens blanked when zero like the original CASIO firmware.
+   12-hour display: 1..12 and the AM / PM sign (shown even while the hour blinks) */
+void Clock_PutHour(uint8_t hour, bool hide)
+{
+        if (prefs & PREF_12H) {
+                Display.sign1 |= (hour >= 12) ? PM : AM;
+                if (hour >= 12) hour -= 12;
+                if (hour == 0) hour = 12;
+        }
+        if (!hide) Put2(&Display.digit0, &Display.digit1, hour, true);
+}
+
 /* field - the field to hide (blink), CLK_TIME for none */
 static void Render(const RtcTime *t, ClockState screen, ClockState field, bool colon)
 {
         ClearDisplay();
 
-        if (screen == CLK_SET_TOP || screen == CLK_SET_LANG) {
+        if (screen >= CLK_SET_TOP || screen == CLK_SET_H12) {
                 // Main digits: the choice; upper digits: what the time screen will show
                 if (field != screen) {
                         if (screen == CLK_SET_TOP) DisplayPrint((prefs & PREF_WEEKDAY) ? "dAY     " : "dAtE    ");
-                        else                       DisplayPrint((prefs & PREF_ENGLISH) ? "LAnG  En" : "LAnG  rU");
+                        else if (screen == CLK_SET_LANG) DisplayPrint((prefs & PREF_ENGLISH) ? "LAnG  En" : "LAnG  rU");
+                        else                       DisplayPrint((prefs & PREF_12H) ? "12H     " : "24H     ");
                 } else if (screen == CLK_SET_LANG) {
                         DisplayPrint("LAnG    ");
                 }
@@ -347,14 +363,7 @@ static void Render(const RtcTime *t, ClockState screen, ClockState field, bool c
                 Display.digit5 = G;
                 if (field != CLK_SET_YEAR) Put2(&Display.digit6, &Display.digit7, t->year, false);
         } else {
-                uint8_t hour = t->hour;
-#if !CLOCK_24H
-                Display.sign1 = (hour >= 12) ? PM : AM;
-                if (hour >= 12) hour -= 12;
-                if (hour == 0) hour = 12;
-#endif
-                // Hour tens blanked when zero, like the original CASIO firmware
-                if (field != CLK_SET_HOUR) Put2(&Display.digit0, &Display.digit1, hour, true);
+                Clock_PutHour(t->hour, field == CLK_SET_HOUR);
                 if (field != CLK_SET_MIN)  Put2(&Display.digit3, &Display.digit4, t->minute, false);
                 if (field != CLK_SET_SEC)  Put2(&Display.digit6, &Display.digit7, t->second, false);
                 Display.sign2 = colon ? COLON : 0;
@@ -437,6 +446,9 @@ static void Step(int8_t dir)
                 break;
         case CLK_SET_LANG:
                 prefs ^= PREF_ENGLISH;
+                break;
+        case CLK_SET_H12:
+                prefs ^= PREF_12H;
                 break;
         case CLK_SET_HOUR:
                 edit.hour = Wrap(edit.hour, dir, 24);
@@ -621,7 +633,7 @@ void Clock_Tick(uint8_t pressed, char key)
                 Step(+1);
         } else if (key == '-') {
                 Step(-1);
-        } else if (key >= '0' && key <= '9' && state <= CLK_SET_DAY) {
+        } else if (key >= '0' && key <= '9' && state <= CLK_SET_DAY && state != CLK_SET_H12) {
                 left = Digit((uint8_t)(key - '0'));
         } else if (key == '.') {
                 LeaveSetting();

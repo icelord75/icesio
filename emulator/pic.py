@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import selectors
 import shutil
+import signal
 import subprocess
 import time
 
@@ -95,8 +96,10 @@ class MDB:
         self.buffer = b""
         self.process = None
         try:
+            # Own process group: mdb.sh starts a JVM, which must go with it
             self.process = subprocess.Popen([executable], cwd=directory, stdin=subprocess.PIPE,
-                                            stdout=subprocess.PIPE, stderr=self.log)
+                                            stdout=subprocess.PIPE, stderr=self.log,
+                                            start_new_session=True)
             self.selector.register(self.process.stdout, selectors.EVENT_READ)
             self.read_prompt(20)
         except BaseException:
@@ -145,8 +148,12 @@ class MDB:
                     self.process.stdin.flush()
                     self.process.wait(timeout=3)
                 except (OSError, subprocess.TimeoutExpired):
-                    self.process.kill()
-                    self.process.wait()
+                    pass
+            try:                                # the JVM too, not only mdb.sh
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            self.process.wait()
             self.process.stdin.close()
             self.process.stdout.close()
         self.log.close()

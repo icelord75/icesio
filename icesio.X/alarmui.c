@@ -24,6 +24,7 @@
 #include "buttons.h"
 #include "keypad.h"
 #include "alarm.h"
+#include "clock.h"
 #include "alarmui.h"
 
 #define DAY_CHOICES         10
@@ -82,7 +83,7 @@ static void Render(bool hide)
                                 }
                         }
                 } else {
-                        if (blank != 1) LCD_Put2(&Display.digit0, &Display.digit1, a->hour, true);
+                        Clock_PutHour(a->hour, blank == 1);
                         if (blank != 2) LCD_Put2(&Display.digit3, &Display.digit4, a->minute, false);
                         Display.sign2 = COLON;
                         if (field == 0) {
@@ -90,7 +91,7 @@ static void Render(bool hide)
                                 Display.digit7 = ASCII[((a->flags & ALARM_ON) ? 'n' : 'F') - 32];
                         }
                 }
-                if (a->flags & ALARM_ON) Display.sign1 = ALM;
+                if (a->flags & ALARM_ON) Display.sign1 |= ALM;
         } else if (sel == ENTRY_CHIME) {
                 LCD_Upper('H', 'r');
                 if (field == 0) {

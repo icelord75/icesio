@@ -51,17 +51,17 @@ OBJECTDIR=build/${CND_CONF}/${IMAGE_TYPE}
 DISTDIR=dist/${CND_CONF}/${IMAGE_TYPE}
 
 # Source Files Quoted if spaced
-SOURCEFILES_QUOTED_IF_SPACED=mma8451.c mcc_generated_files/device_config.c mcc_generated_files/mcc.c mcc_generated_files/pin_manager.c mcc_generated_files/lcd.c mcc_generated_files/rtcc.c mcc_generated_files/memory.c mcc_generated_files/tmr2.c mcc_generated_files/tmr4.c mcc_generated_files/interrupt_manager.c mcc_generated_files/i2c1.c mcc_generated_files/smt1.c mcc_generated_files/tmr0.c mcc_generated_files/eusart2.c main.c compass.c buttons.c clock.c beep.c keypad.c i2c.c backlight.c app.c rtc.c alarm.c alarmui.c mode.c keytest.c power.c lcd.c led.c uart.c bme280.c
+SOURCEFILES_QUOTED_IF_SPACED=mma8451.c mcc_generated_files/device_config.c mcc_generated_files/mcc.c mcc_generated_files/pin_manager.c mcc_generated_files/lcd.c mcc_generated_files/rtcc.c mcc_generated_files/memory.c mcc_generated_files/tmr2.c mcc_generated_files/tmr4.c mcc_generated_files/interrupt_manager.c mcc_generated_files/i2c1.c mcc_generated_files/smt1.c mcc_generated_files/tmr0.c mcc_generated_files/eusart2.c main.c compass.c buttons.c clock.c beep.c keypad.c i2c.c backlight.c app.c rtc.c alarm.c alarmui.c stopwatch.c timer.c timerui.c mode.c keytest.c power.c lcd.c led.c uart.c bme280.c
 
 # Object Files Quoted if spaced
-OBJECTFILES_QUOTED_IF_SPACED=${OBJECTDIR}/mma8451.p1 ${OBJECTDIR}/mcc_generated_files/device_config.p1 ${OBJECTDIR}/mcc_generated_files/mcc.p1 ${OBJECTDIR}/mcc_generated_files/pin_manager.p1 ${OBJECTDIR}/mcc_generated_files/lcd.p1 ${OBJECTDIR}/mcc_generated_files/rtcc.p1 ${OBJECTDIR}/mcc_generated_files/memory.p1 ${OBJECTDIR}/mcc_generated_files/tmr2.p1 ${OBJECTDIR}/mcc_generated_files/tmr4.p1 ${OBJECTDIR}/mcc_generated_files/interrupt_manager.p1 ${OBJECTDIR}/mcc_generated_files/i2c1.p1 ${OBJECTDIR}/mcc_generated_files/smt1.p1 ${OBJECTDIR}/mcc_generated_files/tmr0.p1 ${OBJECTDIR}/mcc_generated_files/eusart2.p1 ${OBJECTDIR}/main.p1 ${OBJECTDIR}/compass.p1 ${OBJECTDIR}/buttons.p1 ${OBJECTDIR}/clock.p1 ${OBJECTDIR}/beep.p1 ${OBJECTDIR}/keypad.p1 ${OBJECTDIR}/i2c.p1 ${OBJECTDIR}/backlight.p1 ${OBJECTDIR}/app.p1 ${OBJECTDIR}/rtc.p1 ${OBJECTDIR}/alarm.p1 ${OBJECTDIR}/alarmui.p1 ${OBJECTDIR}/mode.p1 ${OBJECTDIR}/keytest.p1 ${OBJECTDIR}/power.p1 ${OBJECTDIR}/lcd.p1 ${OBJECTDIR}/led.p1 ${OBJECTDIR}/uart.p1 ${OBJECTDIR}/bme280.p1
-POSSIBLE_DEPFILES=${OBJECTDIR}/mma8451.p1.d ${OBJECTDIR}/mcc_generated_files/device_config.p1.d ${OBJECTDIR}/mcc_generated_files/mcc.p1.d ${OBJECTDIR}/mcc_generated_files/pin_manager.p1.d ${OBJECTDIR}/mcc_generated_files/lcd.p1.d ${OBJECTDIR}/mcc_generated_files/rtcc.p1.d ${OBJECTDIR}/mcc_generated_files/memory.p1.d ${OBJECTDIR}/mcc_generated_files/tmr2.p1.d ${OBJECTDIR}/mcc_generated_files/tmr4.p1.d ${OBJECTDIR}/mcc_generated_files/interrupt_manager.p1.d ${OBJECTDIR}/mcc_generated_files/i2c1.p1.d ${OBJECTDIR}/mcc_generated_files/smt1.p1.d ${OBJECTDIR}/mcc_generated_files/tmr0.p1.d ${OBJECTDIR}/mcc_generated_files/eusart2.p1.d ${OBJECTDIR}/main.p1.d ${OBJECTDIR}/compass.p1.d ${OBJECTDIR}/buttons.p1.d ${OBJECTDIR}/clock.p1.d ${OBJECTDIR}/beep.p1.d ${OBJECTDIR}/keypad.p1.d ${OBJECTDIR}/i2c.p1.d ${OBJECTDIR}/backlight.p1.d ${OBJECTDIR}/app.p1.d ${OBJECTDIR}/rtc.p1.d ${OBJECTDIR}/alarm.p1.d ${OBJECTDIR}/alarmui.p1.d ${OBJECTDIR}/mode.p1.d ${OBJECTDIR}/keytest.p1.d ${OBJECTDIR}/power.p1.d ${OBJECTDIR}/lcd.p1.d ${OBJECTDIR}/led.p1.d ${OBJECTDIR}/uart.p1.d ${OBJECTDIR}/bme280.p1.d
+OBJECTFILES_QUOTED_IF_SPACED=${OBJECTDIR}/mma8451.p1 ${OBJECTDIR}/mcc_generated_files/device_config.p1 ${OBJECTDIR}/mcc_generated_files/mcc.p1 ${OBJECTDIR}/mcc_generated_files/pin_manager.p1 ${OBJECTDIR}/mcc_generated_files/lcd.p1 ${OBJECTDIR}/mcc_generated_files/rtcc.p1 ${OBJECTDIR}/mcc_generated_files/memory.p1 ${OBJECTDIR}/mcc_generated_files/tmr2.p1 ${OBJECTDIR}/mcc_generated_files/tmr4.p1 ${OBJECTDIR}/mcc_generated_files/interrupt_manager.p1 ${OBJECTDIR}/mcc_generated_files/i2c1.p1 ${OBJECTDIR}/mcc_generated_files/smt1.p1 ${OBJECTDIR}/mcc_generated_files/tmr0.p1 ${OBJECTDIR}/mcc_generated_files/eusart2.p1 ${OBJECTDIR}/main.p1 ${OBJECTDIR}/compass.p1 ${OBJECTDIR}/buttons.p1 ${OBJECTDIR}/clock.p1 ${OBJECTDIR}/beep.p1 ${OBJECTDIR}/keypad.p1 ${OBJECTDIR}/i2c.p1 ${OBJECTDIR}/backlight.p1 ${OBJECTDIR}/app.p1 ${OBJECTDIR}/rtc.p1 ${OBJECTDIR}/alarm.p1 ${OBJECTDIR}/alarmui.p1 ${OBJECTDIR}/stopwatch.p1 ${OBJECTDIR}/timer.p1 ${OBJECTDIR}/timerui.p1 ${OBJECTDIR}/mode.p1 ${OBJECTDIR}/keytest.p1 ${OBJECTDIR}/power.p1 ${OBJECTDIR}/lcd.p1 ${OBJECTDIR}/led.p1 ${OBJECTDIR}/uart.p1 ${OBJECTDIR}/bme280.p1
+POSSIBLE_DEPFILES=${OBJECTDIR}/mma8451.p1.d ${OBJECTDIR}/mcc_generated_files/device_config.p1.d ${OBJECTDIR}/mcc_generated_files/mcc.p1.d ${OBJECTDIR}/mcc_generated_files/pin_manager.p1.d ${OBJECTDIR}/mcc_generated_files/lcd.p1.d ${OBJECTDIR}/mcc_generated_files/rtcc.p1.d ${OBJECTDIR}/mcc_generated_files/memory.p1.d ${OBJECTDIR}/mcc_generated_files/tmr2.p1.d ${OBJECTDIR}/mcc_generated_files/tmr4.p1.d ${OBJECTDIR}/mcc_generated_files/interrupt_manager.p1.d ${OBJECTDIR}/mcc_generated_files/i2c1.p1.d ${OBJECTDIR}/mcc_generated_files/smt1.p1.d ${OBJECTDIR}/mcc_generated_files/tmr0.p1.d ${OBJECTDIR}/mcc_generated_files/eusart2.p1.d ${OBJECTDIR}/main.p1.d ${OBJECTDIR}/compass.p1.d ${OBJECTDIR}/buttons.p1.d ${OBJECTDIR}/clock.p1.d ${OBJECTDIR}/beep.p1.d ${OBJECTDIR}/keypad.p1.d ${OBJECTDIR}/i2c.p1.d ${OBJECTDIR}/backlight.p1.d ${OBJECTDIR}/app.p1.d ${OBJECTDIR}/rtc.p1.d ${OBJECTDIR}/alarm.p1.d ${OBJECTDIR}/alarmui.p1.d ${OBJECTDIR}/stopwatch.p1.d ${OBJECTDIR}/timer.p1.d ${OBJECTDIR}/timerui.p1.d ${OBJECTDIR}/mode.p1.d ${OBJECTDIR}/keytest.p1.d ${OBJECTDIR}/power.p1.d ${OBJECTDIR}/lcd.p1.d ${OBJECTDIR}/led.p1.d ${OBJECTDIR}/uart.p1.d ${OBJECTDIR}/bme280.p1.d
 
 # Object Files
-OBJECTFILES=${OBJECTDIR}/mma8451.p1 ${OBJECTDIR}/mcc_generated_files/device_config.p1 ${OBJECTDIR}/mcc_generated_files/mcc.p1 ${OBJECTDIR}/mcc_generated_files/pin_manager.p1 ${OBJECTDIR}/mcc_generated_files/lcd.p1 ${OBJECTDIR}/mcc_generated_files/rtcc.p1 ${OBJECTDIR}/mcc_generated_files/memory.p1 ${OBJECTDIR}/mcc_generated_files/tmr2.p1 ${OBJECTDIR}/mcc_generated_files/tmr4.p1 ${OBJECTDIR}/mcc_generated_files/interrupt_manager.p1 ${OBJECTDIR}/mcc_generated_files/i2c1.p1 ${OBJECTDIR}/mcc_generated_files/smt1.p1 ${OBJECTDIR}/mcc_generated_files/tmr0.p1 ${OBJECTDIR}/mcc_generated_files/eusart2.p1 ${OBJECTDIR}/main.p1 ${OBJECTDIR}/compass.p1 ${OBJECTDIR}/buttons.p1 ${OBJECTDIR}/clock.p1 ${OBJECTDIR}/beep.p1 ${OBJECTDIR}/keypad.p1 ${OBJECTDIR}/i2c.p1 ${OBJECTDIR}/backlight.p1 ${OBJECTDIR}/app.p1 ${OBJECTDIR}/rtc.p1 ${OBJECTDIR}/alarm.p1 ${OBJECTDIR}/alarmui.p1 ${OBJECTDIR}/mode.p1 ${OBJECTDIR}/keytest.p1 ${OBJECTDIR}/power.p1 ${OBJECTDIR}/lcd.p1 ${OBJECTDIR}/led.p1 ${OBJECTDIR}/uart.p1 ${OBJECTDIR}/bme280.p1
+OBJECTFILES=${OBJECTDIR}/mma8451.p1 ${OBJECTDIR}/mcc_generated_files/device_config.p1 ${OBJECTDIR}/mcc_generated_files/mcc.p1 ${OBJECTDIR}/mcc_generated_files/pin_manager.p1 ${OBJECTDIR}/mcc_generated_files/lcd.p1 ${OBJECTDIR}/mcc_generated_files/rtcc.p1 ${OBJECTDIR}/mcc_generated_files/memory.p1 ${OBJECTDIR}/mcc_generated_files/tmr2.p1 ${OBJECTDIR}/mcc_generated_files/tmr4.p1 ${OBJECTDIR}/mcc_generated_files/interrupt_manager.p1 ${OBJECTDIR}/mcc_generated_files/i2c1.p1 ${OBJECTDIR}/mcc_generated_files/smt1.p1 ${OBJECTDIR}/mcc_generated_files/tmr0.p1 ${OBJECTDIR}/mcc_generated_files/eusart2.p1 ${OBJECTDIR}/main.p1 ${OBJECTDIR}/compass.p1 ${OBJECTDIR}/buttons.p1 ${OBJECTDIR}/clock.p1 ${OBJECTDIR}/beep.p1 ${OBJECTDIR}/keypad.p1 ${OBJECTDIR}/i2c.p1 ${OBJECTDIR}/backlight.p1 ${OBJECTDIR}/app.p1 ${OBJECTDIR}/rtc.p1 ${OBJECTDIR}/alarm.p1 ${OBJECTDIR}/alarmui.p1 ${OBJECTDIR}/stopwatch.p1 ${OBJECTDIR}/timer.p1 ${OBJECTDIR}/timerui.p1 ${OBJECTDIR}/mode.p1 ${OBJECTDIR}/keytest.p1 ${OBJECTDIR}/power.p1 ${OBJECTDIR}/lcd.p1 ${OBJECTDIR}/led.p1 ${OBJECTDIR}/uart.p1 ${OBJECTDIR}/bme280.p1
 
 # Source Files
-SOURCEFILES=mma8451.c mcc_generated_files/device_config.c mcc_generated_files/mcc.c mcc_generated_files/pin_manager.c mcc_generated_files/lcd.c mcc_generated_files/rtcc.c mcc_generated_files/memory.c mcc_generated_files/tmr2.c mcc_generated_files/tmr4.c mcc_generated_files/interrupt_manager.c mcc_generated_files/i2c1.c mcc_generated_files/smt1.c mcc_generated_files/tmr0.c mcc_generated_files/eusart2.c main.c compass.c buttons.c clock.c beep.c keypad.c i2c.c backlight.c app.c rtc.c alarm.c alarmui.c mode.c keytest.c power.c lcd.c led.c uart.c bme280.c
+SOURCEFILES=mma8451.c mcc_generated_files/device_config.c mcc_generated_files/mcc.c mcc_generated_files/pin_manager.c mcc_generated_files/lcd.c mcc_generated_files/rtcc.c mcc_generated_files/memory.c mcc_generated_files/tmr2.c mcc_generated_files/tmr4.c mcc_generated_files/interrupt_manager.c mcc_generated_files/i2c1.c mcc_generated_files/smt1.c mcc_generated_files/tmr0.c mcc_generated_files/eusart2.c main.c compass.c buttons.c clock.c beep.c keypad.c i2c.c backlight.c app.c rtc.c alarm.c alarmui.c stopwatch.c timer.c timerui.c mode.c keytest.c power.c lcd.c led.c uart.c bme280.c
 
 
 
@@ -292,6 +292,30 @@ ${OBJECTDIR}/alarmui.p1: alarmui.c  nbproject/Makefile-${CND_CONF}.mk
 	${MP_CC} $(MP_EXTRA_CC_PRE) -mcpu=$(MP_PROCESSOR_OPTION) -c  -D__DEBUG=1  -mdebugger=none   -mdfp="${DFP_DIR}/xc8"  -O2 -fasmfile -maddrqual=ignore -xassembler-with-cpp -mwarn=-3 -Wa,-a -DXPRJ_default=$(CND_CONF)  -msummary=-psect,-class,+mem,-hex,-file  -ginhx32 -Wl,--data-init -mno-keep-startup -mno-osccal -mno-resetbits -mno-save-resetbits -mno-download -mno-stackcall -mdefault-config-bits $(COMPARISON_BUILD)  -std=c99 -gdwarf-3 -mstack=compiled:auto:auto     -o ${OBJECTDIR}/alarmui.p1 alarmui.c 
 	@-${MV} ${OBJECTDIR}/alarmui.d ${OBJECTDIR}/alarmui.p1.d 
 	@${FIXDEPS} ${OBJECTDIR}/alarmui.p1.d $(SILENT) -rsi ${MP_CC_DIR}../  
+	
+${OBJECTDIR}/stopwatch.p1: stopwatch.c  nbproject/Makefile-${CND_CONF}.mk 
+	@${MKDIR} "${OBJECTDIR}" 
+	@${RM} ${OBJECTDIR}/stopwatch.p1.d 
+	@${RM} ${OBJECTDIR}/stopwatch.p1 
+	${MP_CC} $(MP_EXTRA_CC_PRE) -mcpu=$(MP_PROCESSOR_OPTION) -c  -D__DEBUG=1  -mdebugger=none   -mdfp="${DFP_DIR}/xc8"  -O2 -fasmfile -maddrqual=ignore -xassembler-with-cpp -mwarn=-3 -Wa,-a -DXPRJ_default=$(CND_CONF)  -msummary=-psect,-class,+mem,-hex,-file  -ginhx32 -Wl,--data-init -mno-keep-startup -mno-osccal -mno-resetbits -mno-save-resetbits -mno-download -mno-stackcall -mdefault-config-bits $(COMPARISON_BUILD)  -std=c99 -gdwarf-3 -mstack=compiled:auto:auto     -o ${OBJECTDIR}/stopwatch.p1 stopwatch.c 
+	@-${MV} ${OBJECTDIR}/stopwatch.d ${OBJECTDIR}/stopwatch.p1.d 
+	@${FIXDEPS} ${OBJECTDIR}/stopwatch.p1.d $(SILENT) -rsi ${MP_CC_DIR}../  
+	
+${OBJECTDIR}/timer.p1: timer.c  nbproject/Makefile-${CND_CONF}.mk 
+	@${MKDIR} "${OBJECTDIR}" 
+	@${RM} ${OBJECTDIR}/timer.p1.d 
+	@${RM} ${OBJECTDIR}/timer.p1 
+	${MP_CC} $(MP_EXTRA_CC_PRE) -mcpu=$(MP_PROCESSOR_OPTION) -c  -D__DEBUG=1  -mdebugger=none   -mdfp="${DFP_DIR}/xc8"  -O2 -fasmfile -maddrqual=ignore -xassembler-with-cpp -mwarn=-3 -Wa,-a -DXPRJ_default=$(CND_CONF)  -msummary=-psect,-class,+mem,-hex,-file  -ginhx32 -Wl,--data-init -mno-keep-startup -mno-osccal -mno-resetbits -mno-save-resetbits -mno-download -mno-stackcall -mdefault-config-bits $(COMPARISON_BUILD)  -std=c99 -gdwarf-3 -mstack=compiled:auto:auto     -o ${OBJECTDIR}/timer.p1 timer.c 
+	@-${MV} ${OBJECTDIR}/timer.d ${OBJECTDIR}/timer.p1.d 
+	@${FIXDEPS} ${OBJECTDIR}/timer.p1.d $(SILENT) -rsi ${MP_CC_DIR}../  
+	
+${OBJECTDIR}/timerui.p1: timerui.c  nbproject/Makefile-${CND_CONF}.mk 
+	@${MKDIR} "${OBJECTDIR}" 
+	@${RM} ${OBJECTDIR}/timerui.p1.d 
+	@${RM} ${OBJECTDIR}/timerui.p1 
+	${MP_CC} $(MP_EXTRA_CC_PRE) -mcpu=$(MP_PROCESSOR_OPTION) -c  -D__DEBUG=1  -mdebugger=none   -mdfp="${DFP_DIR}/xc8"  -O2 -fasmfile -maddrqual=ignore -xassembler-with-cpp -mwarn=-3 -Wa,-a -DXPRJ_default=$(CND_CONF)  -msummary=-psect,-class,+mem,-hex,-file  -ginhx32 -Wl,--data-init -mno-keep-startup -mno-osccal -mno-resetbits -mno-save-resetbits -mno-download -mno-stackcall -mdefault-config-bits $(COMPARISON_BUILD)  -std=c99 -gdwarf-3 -mstack=compiled:auto:auto     -o ${OBJECTDIR}/timerui.p1 timerui.c 
+	@-${MV} ${OBJECTDIR}/timerui.d ${OBJECTDIR}/timerui.p1.d 
+	@${FIXDEPS} ${OBJECTDIR}/timerui.p1.d $(SILENT) -rsi ${MP_CC_DIR}../  
 	
 ${OBJECTDIR}/mode.p1: mode.c  nbproject/Makefile-${CND_CONF}.mk 
 	@${MKDIR} "${OBJECTDIR}" 
@@ -554,6 +578,30 @@ ${OBJECTDIR}/alarmui.p1: alarmui.c  nbproject/Makefile-${CND_CONF}.mk
 	${MP_CC} $(MP_EXTRA_CC_PRE) -mcpu=$(MP_PROCESSOR_OPTION) -c   -mdfp="${DFP_DIR}/xc8"  -O2 -fasmfile -maddrqual=ignore -xassembler-with-cpp -mwarn=-3 -Wa,-a -DXPRJ_default=$(CND_CONF)  -msummary=-psect,-class,+mem,-hex,-file  -ginhx32 -Wl,--data-init -mno-keep-startup -mno-osccal -mno-resetbits -mno-save-resetbits -mno-download -mno-stackcall -mdefault-config-bits $(COMPARISON_BUILD)  -std=c99 -gdwarf-3 -mstack=compiled:auto:auto     -o ${OBJECTDIR}/alarmui.p1 alarmui.c 
 	@-${MV} ${OBJECTDIR}/alarmui.d ${OBJECTDIR}/alarmui.p1.d 
 	@${FIXDEPS} ${OBJECTDIR}/alarmui.p1.d $(SILENT) -rsi ${MP_CC_DIR}../  
+	
+${OBJECTDIR}/stopwatch.p1: stopwatch.c  nbproject/Makefile-${CND_CONF}.mk 
+	@${MKDIR} "${OBJECTDIR}" 
+	@${RM} ${OBJECTDIR}/stopwatch.p1.d 
+	@${RM} ${OBJECTDIR}/stopwatch.p1 
+	${MP_CC} $(MP_EXTRA_CC_PRE) -mcpu=$(MP_PROCESSOR_OPTION) -c   -mdfp="${DFP_DIR}/xc8"  -O2 -fasmfile -maddrqual=ignore -xassembler-with-cpp -mwarn=-3 -Wa,-a -DXPRJ_default=$(CND_CONF)  -msummary=-psect,-class,+mem,-hex,-file  -ginhx32 -Wl,--data-init -mno-keep-startup -mno-osccal -mno-resetbits -mno-save-resetbits -mno-download -mno-stackcall -mdefault-config-bits $(COMPARISON_BUILD)  -std=c99 -gdwarf-3 -mstack=compiled:auto:auto     -o ${OBJECTDIR}/stopwatch.p1 stopwatch.c 
+	@-${MV} ${OBJECTDIR}/stopwatch.d ${OBJECTDIR}/stopwatch.p1.d 
+	@${FIXDEPS} ${OBJECTDIR}/stopwatch.p1.d $(SILENT) -rsi ${MP_CC_DIR}../  
+	
+${OBJECTDIR}/timer.p1: timer.c  nbproject/Makefile-${CND_CONF}.mk 
+	@${MKDIR} "${OBJECTDIR}" 
+	@${RM} ${OBJECTDIR}/timer.p1.d 
+	@${RM} ${OBJECTDIR}/timer.p1 
+	${MP_CC} $(MP_EXTRA_CC_PRE) -mcpu=$(MP_PROCESSOR_OPTION) -c   -mdfp="${DFP_DIR}/xc8"  -O2 -fasmfile -maddrqual=ignore -xassembler-with-cpp -mwarn=-3 -Wa,-a -DXPRJ_default=$(CND_CONF)  -msummary=-psect,-class,+mem,-hex,-file  -ginhx32 -Wl,--data-init -mno-keep-startup -mno-osccal -mno-resetbits -mno-save-resetbits -mno-download -mno-stackcall -mdefault-config-bits $(COMPARISON_BUILD)  -std=c99 -gdwarf-3 -mstack=compiled:auto:auto     -o ${OBJECTDIR}/timer.p1 timer.c 
+	@-${MV} ${OBJECTDIR}/timer.d ${OBJECTDIR}/timer.p1.d 
+	@${FIXDEPS} ${OBJECTDIR}/timer.p1.d $(SILENT) -rsi ${MP_CC_DIR}../  
+	
+${OBJECTDIR}/timerui.p1: timerui.c  nbproject/Makefile-${CND_CONF}.mk 
+	@${MKDIR} "${OBJECTDIR}" 
+	@${RM} ${OBJECTDIR}/timerui.p1.d 
+	@${RM} ${OBJECTDIR}/timerui.p1 
+	${MP_CC} $(MP_EXTRA_CC_PRE) -mcpu=$(MP_PROCESSOR_OPTION) -c   -mdfp="${DFP_DIR}/xc8"  -O2 -fasmfile -maddrqual=ignore -xassembler-with-cpp -mwarn=-3 -Wa,-a -DXPRJ_default=$(CND_CONF)  -msummary=-psect,-class,+mem,-hex,-file  -ginhx32 -Wl,--data-init -mno-keep-startup -mno-osccal -mno-resetbits -mno-save-resetbits -mno-download -mno-stackcall -mdefault-config-bits $(COMPARISON_BUILD)  -std=c99 -gdwarf-3 -mstack=compiled:auto:auto     -o ${OBJECTDIR}/timerui.p1 timerui.c 
+	@-${MV} ${OBJECTDIR}/timerui.d ${OBJECTDIR}/timerui.p1.d 
+	@${FIXDEPS} ${OBJECTDIR}/timerui.p1.d $(SILENT) -rsi ${MP_CC_DIR}../  
 	
 ${OBJECTDIR}/mode.p1: mode.c  nbproject/Makefile-${CND_CONF}.mk 
 	@${MKDIR} "${OBJECTDIR}" 

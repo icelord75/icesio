@@ -16,6 +16,9 @@ void Clock_Init(void);
 void Clock_Enter(void);
 /* Call once per TICK_MS with the polled buttons / key: updates the display */
 void Clock_Tick(uint8_t pressed, char key);
+/* Hour of the day into digits 0-1, 24- or 12-hour with AM / PM as set;
+   hide - leave the digits dark (blinking field), the sign still shows */
+void Clock_PutHour(uint8_t hour, bool hide);
 /* true while the time setting mode is active */
 bool Clock_IsSetting(void);
 
