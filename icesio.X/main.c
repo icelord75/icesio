@@ -12,7 +12,7 @@
  *   LED: ON Semiconductor NCP5623CMUTBG - Triple Output I2C Controlled RGB LED Driver
  *
  */
-#define __VERSION "pic16-0.3"
+#define __VERSION "pic16-0.4"
 
 #define POST_DELAY  100
 #define UDELAY 2000
@@ -30,6 +30,7 @@
 #include "beep.h"
 #include "keypad.h"
 #include "backlight.h"
+#include "app.h"
 #include "buttons.h"
 #include "mode.h"
 #include "power.h"
@@ -39,7 +40,6 @@
  */
 
 #define USE_COMPASS 0   // 1 - init and poll HMC5883L, 0 - compass disabled for now
-#define KEY_BEEP    1   // 1 - click the buzzer on every button / key press (not on auto-repeat)
 void main(void)
 {
         
@@ -149,17 +149,9 @@ void main(void)
 #endif
 
         while(1) {
-                uint8_t pressed = Buttons_Poll();
-                char    key     = Keypad_Poll();
+                // Input, key click, backlight and the current screen (app.c)
+                App_Tick();
 
-#if KEY_BEEP
-                if (Buttons_Pressed() || key) Beep_Click();
-#endif
-#ifndef ICESIO_SIM_BASIC
-                // Backlight: on with any key, off BACKLIGHT_S after the last one
-                Backlight_Tick(Buttons_Held() || Keypad_Held() || key);
-#endif
-               
 #if USE_COMPASS && !defined(ICESIO_SIM_BASIC)
                 HMC5883L_Read();
 #endif
@@ -178,10 +170,6 @@ void main(void)
                         DBG_PRINTF("A X:%d Y:%d Z:%d\r\n", x, y, z);
                 }
 #endif
-
-        
-                // Current screen: time, keypad test...
-                Mode_Tick(pressed, key);
 
 #ifdef ICESIO_SIM_BASIC
                 // Keep the CPU running while asynchronous wake-up is outside the model.

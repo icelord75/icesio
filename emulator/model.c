@@ -13,6 +13,7 @@
 #include "led.h"
 #include "backlight.h"
 #include "i2c.h"
+#include "app.h"
 
 struct port_h PORTHbits = {1, 1};
 struct pullups_h WPUHbits;
@@ -177,11 +178,7 @@ static void AdvanceClock(void)
 static void Tick(void)
 {
     AdvanceClock();
-    uint8_t pressed = Buttons_Poll();
-    char key = Keypad_Poll();
-    if (Buttons_Pressed() || key) Beep_Click();
-    Backlight_Tick(Buttons_Held() || Keypad_Held() || key);
-    Mode_Tick(pressed, key);
+    App_Tick();             /* the firmware's own main-loop tick (app.c) */
 }
 
 static void Show(void)

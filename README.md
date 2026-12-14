@@ -71,7 +71,8 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 
 | Module                                   | What it does                                                        |
 |------------------------------------------|---------------------------------------------------------------------|
-| [`main.c`](icesio.X/main.c)              | power-on self test over UART, main loop (100 ms tick), key click    |
+| [`main.c`](icesio.X/main.c)              | power-on self test over UART, main loop (100 ms tick)               |
+| [`app.c`](icesio.X/app.c)                | one main-loop tick: input, key click, backlight, current screen (shared with the emulator) |
 | [`mode.c`](icesio.X/mode.c)              | screens switched with MODE, return to the time screen when idle     |
 | [`power.c`](icesio.X/power.c)            | CPU sleeps between ticks, woken by Timer0 on LFINTOSC               |
 | [`keytest.c`](icesio.X/keytest.c)        | keypad test screen                                                  |
@@ -231,11 +232,17 @@ Press **MODE** to switch screens or **PRGM** to set the time. Use the on-screen
 keypad or type on your keyboard (M for MODE, P for PRGM). The toolbar can pause
 and step execution. The C model also supports accelerated time. **Все сегменты** lights all LCD elements for inspection.
 
-Run the model tests with:
+The two modes check different things. The **C model** is the everyday tool: it runs the
+firmware's own `App_Tick()` with the I²C chips modelled and has fast automated tests. The
+**binary mode** checks the real XC8 build before a firmware commit: code size, how long a
+main-loop pass takes, whether short presses register, the buzzer tone and RTCC counting.
+
+Run the tests with:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_model.py
-PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_rtcc.py
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_model.py   # C model, under a second
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_rtcc.py    # RTCC counting
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_pic.py     # XC8 + MPLAB SIM, about a minute
 ```
 
 Sleep current, Timer0 wake-up, and electrical behaviour still require a board.

@@ -1,4 +1,4 @@
-# Эмулятор iCESIO 0.3.0
+# Эмулятор iCESIO 0.3.1
 
 ## Запуск готового HEX
 
@@ -96,10 +96,28 @@ python3 -B emulator/run.py --port 8766 --eeprom /tmp/icesio-experiment.bin
 
 ## Тесты
 
+Два режима проверяют разное. **C-модель** — основной инструмент: она выполняет
+функцию прошивки `App_Tick()` с моделями микросхем на шине I²C, тесты идут меньше
+секунды. **Бинарный режим** — проверка настоящей сборки XC8 перед коммитом прошивки.
+
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_model.py
-PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_rtcc.py
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_model.py   # C-модель
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_rtcc.py    # счёт RTCC
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_pic.py     # XC8 + MPLAB SIM, около минуты
 ```
+
+`emulator/test_pic.py` собирает копию проекта дважды (production и
+`ICESIO_SIM_BASIC`) и проверяет в MPLAB SIM:
+
+- частота в эмуляторе совпадает с `_XTAL_FREQ` прошивки;
+- production занимает меньше 90 % памяти программ и данных;
+- работа главного цикла укладывается в 80 % тика 100 мс, в том числе с перерисовкой экрана;
+- 12 из 12 коротких нажатий MODE (4 шага, как у панели) переключают экран и дают
+  щелчок 4167 Гц длительностью ~30 мс;
+- PRGM открывает установку времени при разной фазе цикла;
+- RTCC переходит через Новый год.
+
+Без MPLAB X и XC8 тест пропускается.
 
 `emulator/test_rtcc.py` проверяет счёт RTCC в бинарном режиме: полночь, длину
 месяцев, 29 февраля и переход года.
