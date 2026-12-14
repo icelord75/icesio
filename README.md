@@ -110,6 +110,8 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 
 ### Using the watch
 
+The full user manual (in Russian, CASIO-style) is [docs/manual.md](docs/manual.md). Summary:
+
 ```
 digit:  0 1 2 3 4 5 6 7     9 10
 time:   H H : M M   S S     D  D      D D = day of month
