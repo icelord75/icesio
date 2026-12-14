@@ -1,3 +1,0 @@
-(fp_lib_table
-  (lib (name icesio_V2)(type KiCad)(uri "$(KIPRJMOD)/icesio_V2.pretty")(options "")(descr ""))
-)

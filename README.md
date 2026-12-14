@@ -243,13 +243,7 @@ See the [emulator guide](emulator/README.md) for controls and EEPROM storage.
 ```
 icesio.X/              firmware (MPLAB X project)
 emulator/              browser emulator, C model, and tests
-hardware/
-  icesio.sch/.brd      Eagle, rev. V1
-  icesio_V2.sch/.brd   Eagle, rev. V2
-  icesio_V2/           rev. V2 imported into KiCad
-  CHAGE LIST           V1 → V2 changes
-kicad/                 KiCad import of icesio0
-icesio0.*, icesio2.*   Eagle snapshots (2019)
+hardware/              rev. V2 in KiCad: open icesio_V2.kicad_pro
 icesio2_2019-03-12.zip Gerber + drill files of the 2019-03-12 board
 icesio.docx            draft of the operation guide
 front.png, back.png    board renders
