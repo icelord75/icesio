@@ -11,7 +11,7 @@
  * HFINTOSC (Fosc) stops in Sleep and restarts on wake-up within microseconds.
  *
  * The CPU is awake for a few ms per tick (key scan, display update), so the
- * average current drops from the run current at Fosc = 250 kHz to roughly
+ * average current drops from the run current at Fosc = 1 MHz to roughly
  * the Sleep current of the LCD + RTCC.
  *
  * Timer0 has no handler in the MCC interrupt manager, so its interrupt is

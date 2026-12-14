@@ -66,8 +66,8 @@ void EUSART2_Initialize(void)
     // TX9 8-bit; TX9D 0; SENDB sync_break_complete; TXEN disabled; SYNC asynchronous; BRGH hi_speed; CSRC slave; 
     TX2STA = 0x04;
 
-    // SP2BRGL 6; 
-    SP2BRGL = 0x06;
+    // SP2BRGL 12: 19231 bps at Fosc = 1 MHz (BRG16, BRGH: Fosc / (4 * (n + 1)))
+    SP2BRGL = 0x0C;
 
     // SP2BRGH 0; 
     SP2BRGH = 0x00;

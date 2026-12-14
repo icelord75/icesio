@@ -17,7 +17,7 @@
  * switched back to input and read again. A floating pin stays low,
  * a pressed button pulls it back high at once.
  * While a button is held, this briefly shorts the pin to VCC through the
- * button: ~3 Tcy (~50 us at Fosc = 250 kHz) once per TICK_MS, with
+ * button: ~3 Tcy (~12 us at Fosc = 1 MHz) once per TICK_MS, with
  * interrupts disabled so an ISR can't stretch it. Remove it once
  * pull-down resistors (100k-1M to GND) are fitted on RH0/RH1.
  */

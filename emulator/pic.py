@@ -20,7 +20,7 @@ RG0PPS_ADDRESS = 0x1E40
 PWM3_OUTPUT = 0x0B
 T2PR_ADDRESS = 0x28D
 PWM3CON_ADDRESS = 0x316
-PIC_CYCLE_HZ = 62_500
+PIC_CYCLE_HZ = 250_000         # Fcy = Fosc / 4, Fosc = 1 MHz
 # MPLAB SIM does not model the PIC16F19197 RTCC (see SimPeripheralSupport.csv),
 # so the emulator advances its registers: YEAR, MONTH, WEEKDAY, DAY, HOURS,
 # MINUTES, SECONDS at 0xC10..0xC16, BCD, the same layout the firmware writes.
@@ -153,12 +153,12 @@ class MDB:
 
 
 class PicModel:
-    # 6250 instruction cycles per 100 ms at 250 kHz. Allow headroom for
-    # the scan and LCD work so two UI samples span two firmware polls.
-    INSTRUCTIONS_PER_TICK = 8000
+    # 25000 instruction cycles per 100 ms at Fosc = 1 MHz. Allow headroom for
+    # the scan and LCD work so each UI sample spans a firmware poll.
+    INSTRUCTIONS_PER_TICK = 32000
     # A long MDB Stepi batch can cross both watchpoint hits before it
     # returns. A short batch keeps the transitions of the 30 ms click apart.
-    INSTRUCTIONS_PER_SLICE = 400
+    INSTRUCTIONS_PER_SLICE = 1600
 
     def __init__(self, executable, directory, firmware, lcd_source):
         self.elapsed_ms = 0

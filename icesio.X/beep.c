@@ -6,8 +6,8 @@
  *   SIG (RG0) -> T1 (PDTC114, digital NPN) -> L1 (coil to VCC) -> BUZZ
  *
  * The tone is a hardware square wave: PWM3 clocked by TMR2, routed to RG0
- * through PPS. Software toggling is not possible: at Fosc = 250 kHz an
- * instruction takes 16 us, a 4 kHz half-period is only ~8 instructions.
+ * through PPS. Software toggling is not possible: at Fosc = 1 MHz an
+ * instruction takes 4 us, a 4 kHz half-period is only ~30 instructions.
  *
  * Between beeps RG0 is a plain output held low: T1 off, no current
  * through the coil. TMR2 and PWM3 run only while beeping.
@@ -21,10 +21,10 @@
 #define BEEP_CLICK_MS   30      // key click length
 #define BEEP_ERROR_MS   250     // rejected input
 
-/* Tone: TMR2 clock Fosc/4 = 62.5 kHz, f = 62.5 kHz / (BEEP_PR + 1)
-     PR 14 -> 4167 Hz, PR 15 -> 3906 Hz, PR 30 -> 2016 Hz
+/* Tone: TMR2 clock Fosc/4 = 250 kHz, f = 250 kHz / (BEEP_PR + 1)
+     PR 59 -> 4167 Hz, PR 63 -> 3906 Hz, PR 123 -> 2016 Hz
    Pick the one where the piezo is loudest (its resonance). */
-#define BEEP_PR         14
+#define BEEP_PR         59
 #define BEEP_DC         ((BEEP_PR + 1) * 2)     // 50% duty, 10-bit units (4 per timer count)
 
 #define PPS_LATCH       0x00    // RxyPPS: pin driven by LATx

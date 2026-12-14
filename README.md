@@ -44,6 +44,7 @@ with an accelerometer, a compass, an environmental sensor and a full RGB backlig
 | RGB backlight  | ON Semi **NCP5623CMUTBG** + Songxin **SX-0402-RGB**               | I²C triple LED driver, 0404 RGB LED           |
 | Battery        | **CR2016**                                                        | CR2020 / CR2025 / CR2320 might fit            |
 
+The MCU runs at **Fosc = 1 MHz** (HFINTOSC, 250 000 instructions/s) and sleeps between 100 ms ticks.
 All peripherals share one I²C bus. A 19200 bps TTL UART is available for debugging.
 
 <p align="center">
@@ -183,7 +184,7 @@ Compile-time switches, all at the top of their source files:
 | `SET_TIMEOUT_S`     | `clock.c`   | `60`    | leave setting mode after this many seconds                 |
 | `BTN_ACTIVE_LOW`    | `buttons.c` | `1`     | buttons connect to GND (`1`, as on goodwatch) or to + (`0`) |
 | `BTN_SOFT_PULLDOWN` | `buttons.c` | `1`     | with `BTN_ACTIVE_LOW 0` only: software pull-down (no resistors to GND) |
-| `BEEP_PR`           | `beep.c`    | `14`    | tone: 62.5 kHz / (`BEEP_PR` + 1) ≈ 4167 Hz                 |
+| `BEEP_PR`           | `beep.c`    | `59`    | tone: 250 kHz / (`BEEP_PR` + 1) ≈ 4167 Hz                  |
 | `BEEP_CLICK_MS`     | `beep.c`    | `30`    | key click length                                           |
 | `USE_COMPASS`       | `main.c`    | `0`     | initialise and poll the compass                            |
 | `DEBUG`             | `debug.h`   | off     | self-test log and a sensor dump every second on the UART (19200 bps, RG1) |
@@ -259,6 +260,9 @@ schematic.png          schematic, rev. V2
 
 ## Known issues
 
+- **Fosc changed by hand.** The clock was raised from 250 kHz to 1 MHz in `mcc_generated_files/` (`OSCCON1`,
+  `_XTAL_FREQ`, UART divider) so the main loop fits in 100 ms. `icesio.mc3` still has the old setting:
+  set HFINTOSC 1 MHz with divider 1:1 and EUSART2 19200 bps in MCC before regenerating, or the edits are lost.
 - **RTCC runs from MFINTOSC.** The SOSC crystal pins are used by the keypad, so the clock runs from the
   internal oscillator (about ±1–2 %, and it drifts with temperature). The [rate correction](#rate-correction)
   compensates the average error; a 32.768 kHz crystal is planned for the next board revision.
