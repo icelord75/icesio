@@ -39,12 +39,13 @@
 #include <xc.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include "mcc_generated_files/mcc.h"
+#include "mcc_generated_files/memory.h"   // DATAEE_ReadByte / DATAEE_WriteByte
 #include "main.h"
 #include "lcd.h"
 #include "buttons.h"
 #include "beep.h"
 #include "keypad.h"
+#include "rtc.h"
 #include "clock.h"
 
 #define CLOCK_24H           1   // 1 - 24-hour display, 0 - 12-hour display with AM/PM signs
@@ -66,20 +67,20 @@
 #define BLINK_ON_TICKS      (600 / TICK_MS)
 #define SET_TIMEOUT_TICKS   (SET_TIMEOUT_S * (1000 / TICK_MS))
 
-typedef enum {
-        CLK_TIME = 0,       // normal time display
-        CLK_SET_HOUR,
-        CLK_SET_MIN,
-        CLK_SET_SEC,
-        CLK_SET_YEAR,
-        CLK_SET_MON,
-        CLK_SET_DAY,
-        CLK_SET_COR
-} ClockState;
+/* States: one byte, not an int-sized enum */
+#define CLK_TIME        0       // normal time display
+#define CLK_SET_HOUR    1
+#define CLK_SET_MIN     2
+#define CLK_SET_SEC     3
+#define CLK_SET_YEAR    4
+#define CLK_SET_MON     5
+#define CLK_SET_DAY     6
+#define CLK_SET_COR     7
+typedef uint8_t ClockState;
 
 static ClockState state = CLK_TIME;
-static struct tm  now;          // last time read from RTCC
-static struct tm  edit;         // time being set (tm_year = full year, tm_mon = 1..12)
+static RtcTime    now;          // last time read from RTCC
+static RtcTime    edit;         // time being set
 static bool       timeApplied;  // hh:mm:00 already written to RTCC by MODE on seconds
 static bool       hourEdited;   // hour changed
 static bool       minEdited;    // minute changed
@@ -98,39 +99,43 @@ static uint8_t    corHold;      // COR field: ticks the +/- input is held
 
 /* ---------- calendar helpers (years 2000..2099) ---------- */
 
-static uint8_t DaysInMonth(uint8_t mon, uint16_t year)
+/* year 0..99 = 2000..2099: every fourth one is a leap year */
+static uint8_t DaysInMonth(uint8_t mon, uint8_t year)
 {
         static const uint8_t dim[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
-        if (mon == 2 && (year % 4) == 0) return 29;
+        if (mon == 2 && (year & 3) == 0) return 29;
         return dim[mon - 1];
 }
 
-/* Day of week, 0 = Sunday (Sakamoto's method) */
-static uint8_t WeekDay(uint16_t y, uint8_t m, uint8_t d)
+/* Day of week, 0 = Sunday. Sakamoto's method for 2000..2099: the terms
+   2000 + 2000/4 - 2000/100 + 2000/400 add up to a multiple of 7, and for
+   January/February of 2000 the year becomes -1 (1999), which still works. */
+static uint8_t WeekDay(uint8_t y, uint8_t m, uint8_t d)
 {
         static const uint8_t t[12] = {0,3,2,5,0,3,5,1,4,6,2,4};
-        if (m < 3) y--;
-        return (uint8_t)((y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7);
+        int8_t yy = (int8_t)y - (m < 3);
+        uint8_t w = (uint8_t)(yy + (yy >> 2) + t[m - 1] + d + 7);
+        while (w >= 7) w -= 7;
+        return w;
 }
 
-static void ClampDay(struct tm *t)
+static void ClampDay(RtcTime *t)
 {
-        uint8_t dim = DaysInMonth((uint8_t)t->tm_mon, (uint16_t)t->tm_year);
-        if (t->tm_mday > dim) t->tm_mday = dim;
-        if (t->tm_mday < 1)   t->tm_mday = 1;
+        uint8_t dim = DaysInMonth(t->month, t->year);
+        if (t->day > dim) t->day = dim;
+        if (t->day < 1)   t->day = 1;
 }
 
-/* RTCC_TimeGet() can fail while the RTCC registers are updating (RTCSYNC) */
-static void ReadTime(struct tm *t)
+/* Rtc_Read() fails while the RTCC registers are updating (RTCSYNC) */
+static void ReadTime(RtcTime *t)
 {
-        while (!RTCC_TimeGet(t));
-        t->tm_year = 2000 + (t->tm_year % 100);     // RTCC keeps 2 digits only
+        while (!Rtc_Read(t));
 }
 
-static void WriteTime(struct tm *t)
+static void WriteTime(RtcTime *t)
 {
-        t->tm_wday = WeekDay((uint16_t)t->tm_year, (uint8_t)t->tm_mon, (uint8_t)t->tm_mday);
-        RTCC_TimeSet(t);
+        t->weekday = WeekDay(t->year, t->month, t->day);
+        Rtc_Write(t);
 }
 
 /* ---------- rate correction ---------- */
@@ -155,27 +160,20 @@ static void CorrSave(void)
         corrAcc = 0;
 }
 
-/* Move the RTCC seconds by +1 / -1 without stopping it. Called right after
-   a seconds change, far from the next rollover (RTCSYNC = 0), and only when
-   the minute is not affected. */
-static void RtccNudge(uint8_t sec)
-{
-        __builtin_write_RTCWREN();
-        SECONDS = (uint8_t)(((sec / 10) << 4) | (sec % 10));
-        __builtin_clear_RTCWREN();
-}
-
 /* Call with every fresh RTCC reading while not in setting mode.
-   Returns true if the seconds were moved (the screen needs a redraw). */
-static bool CorrTick(const struct tm *t)
+   Returns true if the seconds were moved (the screen needs a redraw).
+   The seconds are moved right after a seconds change, far from the next
+   rollover (RTCSYNC = 0), and only when the minute is not affected. */
+static bool CorrTick(const RtcTime *t)
 {
-        int8_t sec = (int8_t)t->tm_sec;
+        int8_t sec = (int8_t)t->second;
 
         if (corrLastSec < 0) {                  // first reading after start / setting
                 corrLastSec = sec;
                 return false;
         }
-        uint8_t elapsed = (uint8_t)((sec - corrLastSec + 60) % 60);
+        int8_t elapsed = sec - corrLastSec;
+        if (elapsed < 0) elapsed += 60;
         if (elapsed == 0) return false;
         corrLastSec = sec;
 
@@ -195,13 +193,13 @@ static bool CorrTick(const struct tm *t)
         if (corrAcc >= day && sec <= 58 && !RTCCONbits.RTCSYNC) {
                 corrAcc -= day;
                 corrLastSec = sec + 1;
-                RtccNudge((uint8_t)(sec + 1));
+                Rtc_SetSeconds((uint8_t)(sec + 1));
                 return true;
         }
         if (corrAcc <= -day && sec >= 1 && !RTCCONbits.RTCSYNC) {
                 corrAcc += day;
                 corrLastSec = sec - 1;
-                RtccNudge((uint8_t)(sec - 1));
+                Rtc_SetSeconds((uint8_t)(sec - 1));
                 return true;
         }
         return false;
@@ -242,14 +240,20 @@ static void CorrInput(uint8_t pressed, char key)
 
 /* ---------- display ---------- */
 
+/* Two digits of a 0..99 value; no division (subtracting tens is cheaper on PIC16) */
 static void Put2(uint8_t *hi, uint8_t *lo, uint8_t val, bool blankZero)
 {
-        if (!(blankZero && val < 10)) *hi = (uint8_t)numfont[val / 10];
-        *lo = (uint8_t)numfont[val % 10];
+        uint8_t tens = 0;
+        while (val >= 10) {
+                val -= 10;
+                tens++;
+        }
+        if (tens || !blankZero) *hi = numfont[tens];
+        *lo = numfont[val];
 }
 
 /* field - the field to hide (blink), CLK_TIME for none */
-static void Render(const struct tm *t, ClockState screen, ClockState field, bool colon)
+static void Render(const RtcTime *t, ClockState screen, ClockState field, bool colon)
 {
         ClearDisplay();
 
@@ -259,35 +263,45 @@ static void Render(const struct tm *t, ClockState screen, ClockState field, bool
                 Display.digit1 = ASCII['o' - 32];      // capital O would look like 0
                 Display.digit2 = ASCII['R' - 32];
                 if (field != CLK_SET_COR) {
+                        // Right-aligned in digits 4..7, digit by digit without division
+                        static const uint16_t place[4] = {1000, 100, 10, 1};
                         uint16_t v = (uint16_t)(corr < 0 ? -corr : corr);
-                        uint8_t *d = &Display.digit7;
-                        do {
-                                *d-- = (uint8_t)numfont[v % 10];
-                                v /= 10;
-                        } while (v);
-                        if (corr < 0) *d = G;
+                        uint8_t *d = &Display.digit4;
+                        bool started = false;
+                        for (uint8_t i = 0; i < 4; i++, d++) {
+                                uint8_t n = 0;
+                                while (v >= place[i]) {
+                                        v -= place[i];
+                                        n++;
+                                }
+                                if (n || started || i == 3) {
+                                        if (!started && corr < 0) d[-1] = G;
+                                        *d = numfont[n];
+                                        started = true;
+                                }
+                        }
                 }
         } else if (screen >= CLK_SET_YEAR) {
                 // Date screen: DD-MM-YY
-                if (field != CLK_SET_DAY)  Put2(&Display.digit0, &Display.digit1, (uint8_t)t->tm_mday, false);
+                if (field != CLK_SET_DAY)  Put2(&Display.digit0, &Display.digit1, t->day, false);
                 Display.digit2 = G;
-                if (field != CLK_SET_MON)  Put2(&Display.digit3, &Display.digit4, (uint8_t)t->tm_mon, false);
+                if (field != CLK_SET_MON)  Put2(&Display.digit3, &Display.digit4, t->month, false);
                 Display.digit5 = G;
-                if (field != CLK_SET_YEAR) Put2(&Display.digit6, &Display.digit7, (uint8_t)(t->tm_year % 100), false);
+                if (field != CLK_SET_YEAR) Put2(&Display.digit6, &Display.digit7, t->year, false);
         } else {
-                uint8_t hour = (uint8_t)t->tm_hour;
+                uint8_t hour = t->hour;
 #if !CLOCK_24H
                 Display.sign1 = (hour >= 12) ? PM : AM;
-                hour %= 12;
+                if (hour >= 12) hour -= 12;
                 if (hour == 0) hour = 12;
 #endif
                 // Hour tens blanked when zero, like the original CASIO firmware
                 if (field != CLK_SET_HOUR) Put2(&Display.digit0, &Display.digit1, hour, true);
-                if (field != CLK_SET_MIN)  Put2(&Display.digit3, &Display.digit4, (uint8_t)t->tm_min, false);
-                if (field != CLK_SET_SEC)  Put2(&Display.digit6, &Display.digit7, (uint8_t)t->tm_sec, false);
+                if (field != CLK_SET_MIN)  Put2(&Display.digit3, &Display.digit4, t->minute, false);
+                if (field != CLK_SET_SEC)  Put2(&Display.digit6, &Display.digit7, t->second, false);
                 Display.sign2 = colon ? COLON : 0;
                 if (screen == CLK_TIME)
-                        Put2(&Display.digit9, &Display.digit10, (uint8_t)t->tm_mday, false);
+                        Put2(&Display.digit9, &Display.digit10, t->day, false);
         }
 
         // One digit typed into the field being set: show it as "d_"
@@ -298,7 +312,7 @@ static void Render(const struct tm *t, ClockState screen, ClockState field, bool
                 case CLK_SET_MIN:  case CLK_SET_MON:  hi = &Display.digit3; lo = &Display.digit4; break;
                 default:                              hi = &Display.digit6; lo = &Display.digit7; break;
                 }
-                *hi = (uint8_t)numfont[entryValue];
+                *hi = numfont[entryValue];
                 *lo = D;                        // underscore: waiting for the second digit
         }
 
@@ -319,20 +333,20 @@ static void EnterSetting(void)
 
 static void LeaveSetting(void)
 {
-        struct tm cur;
+        RtcTime cur;
 
         // The RTCC kept running while we were editing, so start from the live
         // time and put back only what the user has changed
         ReadTime(&cur);
         bool timeChanged = !timeApplied && (hourEdited || minEdited);
         if (timeChanged) {                          // new hour/minute, live seconds
-                if (hourEdited) cur.tm_hour = edit.tm_hour;
-                if (minEdited)  cur.tm_min  = edit.tm_min;
+                if (hourEdited) cur.hour   = edit.hour;
+                if (minEdited)  cur.minute = edit.minute;
         }
         if (dateEdited) {
-                cur.tm_year = edit.tm_year;
-                cur.tm_mon  = edit.tm_mon;
-                cur.tm_mday = edit.tm_mday;
+                cur.year  = edit.year;
+                cur.month = edit.month;
+                cur.day   = edit.day;
         }
         if (timeChanged || dateEdited)
                 WriteTime(&cur);
@@ -343,10 +357,11 @@ static void LeaveSetting(void)
         lastSec = -1;       // force a redraw
 }
 
-/* Add 'by' to a value in 0..n-1, wrapping around */
+/* Add +1 / -1 to a value in 0..n-1, wrapping around */
 static uint8_t Wrap(uint8_t val, int8_t by, uint8_t n)
 {
-        return (uint8_t)((val + n + by) % n);
+        if (by > 0) return (uint8_t)(val + 1 >= n ? 0 : val + 1);
+        return (uint8_t)(val == 0 ? n - 1 : val - 1);
 }
 
 /* Change the current field by +1 / -1 */
@@ -355,32 +370,31 @@ static void Step(int8_t dir)
         entryCount = 0;
         switch (state) {
         case CLK_SET_HOUR:
-                edit.tm_hour = Wrap((uint8_t)edit.tm_hour, dir, 24);
+                edit.hour = Wrap(edit.hour, dir, 24);
                 hourEdited = true;
                 break;
         case CLK_SET_MIN:
-                edit.tm_min = Wrap((uint8_t)edit.tm_min, dir, 60);
+                edit.minute = Wrap(edit.minute, dir, 60);
                 minEdited = true;
                 break;
         case CLK_SET_SEC:
                 // Reset seconds and start counting from this moment
-                edit.tm_sec = 0;
+                edit.second = 0;
                 WriteTime(&edit);
                 timeApplied = true;
                 break;
         case CLK_SET_YEAR:
-                edit.tm_year = 2000 + Wrap((uint8_t)(edit.tm_year - 2000), dir, 100);
+                edit.year = Wrap(edit.year, dir, 100);
                 ClampDay(&edit);
                 dateEdited = true;
                 break;
         case CLK_SET_MON:
-                edit.tm_mon = Wrap((uint8_t)(edit.tm_mon - 1), dir, 12) + 1;
+                edit.month = Wrap(edit.month - 1, dir, 12) + 1;
                 ClampDay(&edit);
                 dateEdited = true;
                 break;
         case CLK_SET_DAY:
-                edit.tm_mday = Wrap((uint8_t)(edit.tm_mday - 1), dir,
-                                    DaysInMonth((uint8_t)edit.tm_mon, (uint16_t)edit.tm_year)) + 1;
+                edit.day = Wrap(edit.day - 1, dir, DaysInMonth(edit.month, edit.year)) + 1;
                 dateEdited = true;
                 break;
         default:
@@ -394,35 +408,35 @@ static bool SetField(uint8_t v)
         switch (state) {
         case CLK_SET_HOUR:
                 if (v > 23) return false;
-                edit.tm_hour = v;
+                edit.hour = v;
                 hourEdited = true;
                 break;
         case CLK_SET_MIN:
                 if (v > 59) return false;
-                edit.tm_min = v;
+                edit.minute = v;
                 minEdited = true;
                 break;
         case CLK_SET_SEC:
                 if (v > 59) return false;
-                edit.tm_sec = v;
+                edit.second = v;
                 WriteTime(&edit);               // start the clock at hh:mm:ss now
                 timeApplied = true;
                 break;
         case CLK_SET_YEAR:
                 if (v > 99) return false;
-                edit.tm_year = 2000 + v;
+                edit.year = v;
                 ClampDay(&edit);
                 dateEdited = true;
                 break;
         case CLK_SET_MON:
                 if (v < 1 || v > 12) return false;
-                edit.tm_mon = v;
+                edit.month = v;
                 ClampDay(&edit);
                 dateEdited = true;
                 break;
         case CLK_SET_DAY:
-                if (v < 1 || v > DaysInMonth((uint8_t)edit.tm_mon, (uint16_t)edit.tm_year)) return false;
-                edit.tm_mday = v;
+                if (v < 1 || v > DaysInMonth(edit.month, edit.year)) return false;
+                edit.day = v;
                 dateEdited = true;
                 break;
         default:
@@ -463,7 +477,7 @@ static bool Digit(uint8_t d)
                 return false;
         }
         entryCount = 0;
-        if (!SetField((uint8_t)(entryValue * 10 + d))) {
+        if (!SetField((uint8_t)((entryValue << 3) + (entryValue << 1) + d))) {
                 Beep_Error();
                 return false;
         }
@@ -500,14 +514,14 @@ void Clock_Tick(uint8_t pressed, char key)
                         Render(&edit, state, CLK_TIME, true);
                         return;
                 }
-                if (!RTCC_TimeGet(&now)) return;        // RTCC registers are updating
+                if (!Rtc_Read(&now)) return;            // RTCC registers are updating
                 if (CorrTick(&now)) {
-                        RTCC_TimeGet(&now);
+                        Rtc_Read(&now);
                         lastSec = -1;                   // seconds moved: redraw
                 }
                 // Redraw on every second change, blink the colon at 1 Hz
-                if (now.tm_sec != lastSec) {
-                        lastSec = (int8_t)now.tm_sec;
+                if ((int8_t)now.second != lastSec) {
+                        lastSec = (int8_t)now.second;
                         ticks = 0;
                         Render(&now, CLK_TIME, CLK_TIME, true);
                 } else if (++ticks == COLON_ON_TICKS) {

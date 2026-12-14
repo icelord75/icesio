@@ -19,9 +19,17 @@ struct port_h PORTHbits = {1, 1};
 struct pullups_h WPUHbits;
 struct lcd_control LCDCONbits = {1};
 struct oscillator_enable OSCENbits = {1};
-struct rtcc_control RTCCONbits;
+static struct rtcc_control rtccon = {.RTCEN = 1};
+static bool rtcc_stopped;           /* RTCEN was seen at 0 since the last tick */
+
+struct rtcc_control *Sim_Rtccon(void)
+{
+    if (!rtccon.RTCEN) rtcc_stopped = true;
+    return &rtccon;
+}
 uint8_t ANSELH, ANSELC, ANSELF, ANSELG, TRISC, TRISF, TRISG;
-uint8_t LATF, LATG, WPUC, LCDSE3, RG1PPS, SECONDS, RTCCAL;
+uint8_t LATF, LATG, WPUC, LCDSE3, RG1PPS, RTCCAL;
+volatile uint8_t sim_rtcc[7];
 volatile uint8_t sim_lcd[24];
 
 static uint16_t contacts;
@@ -102,25 +110,34 @@ uint8_t Sim_PortC(void)
     return port;
 }
 
-static void SetSeconds(void)
+/* The RTCC registers are the clock; watch is a decoded copy for the
+   model's own calendar arithmetic and for the JSON output. */
+static int FromBcd(uint8_t v) { return (v >> 4) * 10 + (v & 15); }
+static uint8_t ToBcd(int v) { return (uint8_t)((v / 10) << 4 | (v % 10)); }
+
+static void LoadWatch(void)
 {
-    SECONDS = (uint8_t)((watch.tm_sec / 10 << 4) | (watch.tm_sec % 10));
+    watch.tm_year = 2000 + FromBcd(YEAR);
+    watch.tm_mon  = FromBcd(MONTH);
+    watch.tm_wday = FromBcd(WEEKDAY);
+    watch.tm_mday = FromBcd(DAY);
+    watch.tm_hour = FromBcd(HOURS);
+    watch.tm_min  = FromBcd(MINUTES);
+    watch.tm_sec  = FromBcd(SECONDS);
 }
 
-bool RTCC_TimeGet(struct tm *time)
+static void StoreWatch(void)
 {
-    watch.tm_sec = (SECONDS >> 4) * 10 + (SECONDS & 15);
-    *time = watch;
-    return true;
+    YEAR    = ToBcd(watch.tm_year % 100);
+    MONTH   = ToBcd(watch.tm_mon);
+    WEEKDAY = ToBcd(watch.tm_wday);
+    DAY     = ToBcd(watch.tm_mday);
+    HOURS   = ToBcd(watch.tm_hour);
+    MINUTES = ToBcd(watch.tm_min);
+    SECONDS = ToBcd(watch.tm_sec);
 }
 
-void RTCC_TimeSet(struct tm *time)
-{
-    watch = *time;
-    watch.tm_year = 2000 + watch.tm_year % 100;
-    phase_ms = 0;
-    SetSeconds();
-}
+
 
 uint8_t DATAEE_ReadByte(uint16_t address)
 {
@@ -148,10 +165,15 @@ void Beep_Error(void)
 static void AdvanceClock(void)
 {
     elapsed_ms += TICK_MS;
+    if (!rtccon.RTCEN) return;
+    if (rtcc_stopped) {                 /* a time write restarted the RTCC */
+        rtcc_stopped = false;
+        phase_ms = 0;
+    }
     phase_ms += TICK_MS;
     if (phase_ms < 1000) return;
     phase_ms -= 1000;
-    RTCC_TimeGet(&watch);
+    LoadWatch();
     if (++watch.tm_sec == 60) {
         watch.tm_sec = 0;
         if (++watch.tm_min == 60) {
@@ -172,7 +194,7 @@ static void AdvanceClock(void)
             }
         }
     }
-    SetSeconds();
+    StoreWatch();
 }
 
 static void Tick(void)
@@ -184,13 +206,13 @@ static void Tick(void)
 static void Show(void)
 {
     const unsigned char *segments = (const unsigned char *)&Display;
-    RTCC_TimeGet(&watch);
-    printf("{\"tickMs\":%u,\"elapsedMs\":%lu,\"rtcc\":"
+    LoadWatch();
+    printf("{\"tickMs\":%u,\"elapsedMs\":%lu,\"weekday\":%d,\"rtcc\":"
            "\"%04d-%02d-%02d %02d:%02d:%02d\",\"setting\":%s,"
            "\"beepMs\":%u,\"clicks\":%u,\"errors\":%u,"
            "\"led\":{\"on\":%s,\"current\":%u,\"r\":%u,\"g\":%u,\"b\":%u},"
            "\"i2c\":{\"writes\":%u,\"nacks\":%u,\"ok\":%s},\"segments\":[",
-           (unsigned)TICK_MS, elapsed_ms, watch.tm_year, watch.tm_mon, watch.tm_mday,
+           (unsigned)TICK_MS, elapsed_ms, watch.tm_wday, watch.tm_year, watch.tm_mon, watch.tm_mday,
            watch.tm_hour, watch.tm_min, watch.tm_sec,
            Clock_IsSetting() ? "true" : "false", beep_ms, clicks, errors,
            ncp.running ? "true" : "false", ncp.current, ncp.pwm[2], ncp.pwm[1], ncp.pwm[0],
@@ -235,7 +257,7 @@ int main(int argc, char **argv)
     if (fault && strcmp(fault, "nack") == 0) bus_fault = BUS_NACK;
     if (fault && strcmp(fault, "stuck") == 0) bus_fault = BUS_STUCK;
     ncp.running = true;                                 /* power-on state */
-    SetSeconds();
+    StoreWatch();                       /* power-up time, as RTCC_Initialize() sets it */
     Backlight_Init();
     Buttons_Init();
     Keypad_Init();

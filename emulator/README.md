@@ -1,4 +1,4 @@
-# Эмулятор iCESIO 0.3.1
+# Эмулятор iCESIO 0.3.2
 
 ## Запуск готового HEX
 
@@ -82,7 +82,8 @@ python3 -B emulator/run.py --port 8766 --eeprom /tmp/icesio-experiment.bin
 ```
 
 Модель компилирует исходные `clock.c`, `mode.c`, `keytest.c`, `buttons.c`,
-`keypad.c`, `lcd.c`, `i2c.c`, `led.c` и `backlight.c`. Шина I²C модели отвечает
+`keypad.c`, `lcd.c`, `i2c.c`, `led.c`, `backlight.c`, `app.c` и `rtc.c`; RTCC моделируется
+на уровне регистров YEAR…SECONDS. Шина I²C модели отвечает
 от имени драйвера подсветки NCP5623C (адрес 0x39): панель подсвечивает экран его
 цветом, а в строке состояния видны записи по шине и NACK. Сбой шины задаётся
 переменной окружения: `ICESIO_I2C_FAULT=nack` — микросхема не отвечает,

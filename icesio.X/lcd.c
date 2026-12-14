@@ -5,7 +5,7 @@
 struct LCDdef Display;
 
 //! Font for numbers.
-const int numfont[16]={
+const uint8_t numfont[16]={
         A|B|C|D|E|F, //0
         B|C,     //1
         A|B|G|E|D, //2

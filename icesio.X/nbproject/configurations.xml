@@ -33,6 +33,7 @@
       <itemPath>i2c.h</itemPath>
       <itemPath>backlight.h</itemPath>
       <itemPath>app.h</itemPath>
+      <itemPath>rtc.h</itemPath>
       <itemPath>lcd.h</itemPath>
       <itemPath>led.h</itemPath>
       <itemPath>bme280.h</itemPath>
@@ -78,6 +79,7 @@
       <itemPath>i2c.c</itemPath>
       <itemPath>backlight.c</itemPath>
       <itemPath>app.c</itemPath>
+      <itemPath>rtc.c</itemPath>
       <itemPath>mode.c</itemPath>
       <itemPath>keytest.c</itemPath>
       <itemPath>power.c</itemPath>

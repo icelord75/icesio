@@ -108,6 +108,20 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(datetime.fromisoformat(self.state["rtcc"]),
                          before + timedelta(seconds=1441 * 60 + 1))
 
+    def test_weekday_follows_the_calendar(self):
+        # The firmware computes the weekday when the date is set; check it
+        # against Python's calendar over a spread of dates, leap days included
+        for year, month, day in ((2000, 1, 1), (2000, 2, 29), (2000, 3, 1), (2026, 11, 17),
+                                 (2027, 2, 18), (2028, 2, 29), (2099, 12, 31), (2048, 7, 4)):
+            with self.subTest(date=f"{year}-{month:02}-{day:02}"):
+                self.tap("PRGM")
+                self.type_keys("===")                   # to the date fields
+                self.type_keys(f"{year % 100:02}{month:02}{day:02}.")
+                self.tick()
+                expected = datetime(year, month, day).isoweekday() % 7   # 0 = Sunday
+                self.assertEqual(self.state["weekday"], expected)
+                self.assertTrue(self.state["rtcc"].startswith(f"{year}-{month:02}-{day:02}"))
+
     def test_backlight_on_key_and_timeout(self):
         led = self.state["led"]
         self.assertFalse(led["on"] and (led["r"] or led["g"] or led["b"]))

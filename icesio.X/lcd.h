@@ -36,7 +36,7 @@ enum LCDsigns2Shift {PLUSs=0,COLONs=1};                                     // b
  */
 
 //! Font for numbers 0..F (defined in lcd.c)
-extern const int numfont[16];
+extern const uint8_t numfont[16];
 
 // Sets a pixel.
 #define DRAWPOINT(todraw) lcdm[todraw>>8]|=todraw&0xFF

@@ -77,6 +77,7 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 | [`power.c`](icesio.X/power.c)            | CPU sleeps between ticks, woken by Timer0 on LFINTOSC               |
 | [`keytest.c`](icesio.X/keytest.c)        | keypad test screen                                                  |
 | [`clock.c`](icesio.X/clock.c)            | time screen and time / date setting                                 |
+| [`rtc.c`](icesio.X/rtc.c)                | direct RTCC register access (replaces the MCC `RTCC_TimeGet/Set`)   |
 | [`buttons.c`](icesio.X/buttons.c)        | MODE / PRGM debouncing, auto-repeat                                 |
 | [`beep.c`](icesio.X/beep.c)              | buzzer: ~4 kHz hardware PWM, key click                              |
 | [`keypad.c`](icesio.X/keypad.c)          | 4×4 keypad matrix scan with debouncing                              |
@@ -173,7 +174,7 @@ cd icesio.X
 make -f nbproject/Makefile-default.mk CONF=default .build-conf
 ```
 
-Current size: **~6.3 K of 32 K words** program memory (19 %), **~330 B** RAM; with `DEBUG` ~10.7 K (the sensor
+Current size: **~5.3 K of 32 K words** program memory (16 %), **~265 B** RAM; with `DEBUG` ~9.8 K (the sensor
 dump pulls in the BME280 and MMA8451 code).
 
 ### Configuration

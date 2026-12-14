@@ -11,7 +11,7 @@ from pic import PicModel, find_mdb
 
 HERE = Path(__file__).resolve().parent
 FIRMWARE = HERE.parent / "icesio.X"
-MODULES = ("clock", "mode", "keytest", "lcd", "buttons", "keypad", "i2c", "led", "backlight", "app")
+MODULES = ("clock", "mode", "keytest", "lcd", "buttons", "keypad", "i2c", "led", "backlight", "app", "rtc")
 
 
 def build(path):
