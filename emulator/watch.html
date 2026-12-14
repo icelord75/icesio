@@ -163,7 +163,7 @@ function render(state) {
   renderLCD(state.segments);
   if (state.backend === 'pic16') {
     document.querySelector('#status').textContent =
-      `PIC16F19197 · PC ${state.pc ?? '—'} · шагов CPU ${state.elapsedMs / state.tickMs} · RTCC ${state.rtcc} (без хода)`;
+      `PIC16F19197 · PC ${state.pc ?? '—'} · шагов CPU ${state.elapsedMs / state.tickMs} · RTCC ${state.rtcc} (ход по тактам симулятора)`;
   } else {
     document.querySelector('#status').textContent =
       `RTCC  ${state.rtcc} · ${state.setting ? 'установка' : 'просмотр'} · сигналы ${state.clicks} / ошибки ${state.errors}`;

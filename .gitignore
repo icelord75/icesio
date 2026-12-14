@@ -32,3 +32,6 @@ icesio.X/.vscode/*-local.json
 # VS Code MPLAB extension: generated CMake project and build output
 icesio.X/_build/
 icesio.X/cmake/
+
+# Backup copies made before edits (<file>.bak-YYYYMMDD-<what>)
+*.bak-*

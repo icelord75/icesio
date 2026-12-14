@@ -212,8 +212,9 @@ Requires Python 3 and MPLAB X. For the current firmware, build with `ICESIO_SIM_
 to skip board peripherals during startup and keep the CPU awake. See the
 [binary-mode build instructions](emulator/README.md#запуск-готового-hex).
 The emulator reconstructs buzzer tones from PWM3/TMR2 register activity. Sound is on by
-default and starts after the first interaction with the page. RTCC timing, asynchronous wake-up,
-and external devices remain outside this mode.
+default and starts after the first interaction with the page. MPLAB SIM does not model the
+PIC16F19197 RTCC, so the emulator advances the RTCC registers itself from the simulated cycle
+count. Asynchronous wake-up and external devices remain outside this mode.
 
 For fast logic tests with a simulated RTCC and EEPROM, install Python 3 and GCC and
 run `python3 -B emulator/run.py` to use the C model.
@@ -228,6 +229,7 @@ Run the model tests with:
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_model.py
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_rtcc.py
 ```
 
 Sleep current, Timer0 wake-up, and electrical behaviour still require a board.
