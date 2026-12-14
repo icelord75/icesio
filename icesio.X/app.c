@@ -13,9 +13,11 @@
 #include "beep.h"
 #include "backlight.h"
 #include "mode.h"
+#include "alarm.h"
 #include "app.h"
 
-#define KEY_BEEP    1   // 1 - click the buzzer on every button / key press (not on auto-repeat)
+#define KEY_BEEP            1   // 1 - click the buzzer on every button / key press (not on auto-repeat)
+#define BACKLIGHT_ON_KEYS   0   // 1 - backlight on any key; off for now: TODO decide how it should work
 
 void App_Tick(void)
 {
@@ -25,11 +27,12 @@ void App_Tick(void)
 #if KEY_BEEP
         if (Buttons_Pressed() || key) Beep_Click();
 #endif
-#ifndef ICESIO_SIM_BASIC
+#if BACKLIGHT_ON_KEYS && !defined(ICESIO_SIM_BASIC)
         // Backlight: on with any key, off BACKLIGHT_S after the last one
         Backlight_Tick(Buttons_Held() || Keypad_Held() || key);
 #endif
 
-        // Current screen: time, keypad test...
-        Mode_Tick(pressed, key);
+        // A ringing alarm owns the screen and the keys; otherwise the current screen
+        if (!Alarm_Tick(pressed, key))
+                Mode_Tick(pressed, key);
 }

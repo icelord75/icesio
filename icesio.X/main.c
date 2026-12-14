@@ -12,7 +12,7 @@
  *   LED: ON Semiconductor NCP5623CMUTBG - Triple Output I2C Controlled RGB LED Driver
  *
  */
-#define __VERSION "pic16-0.6"
+#define __VERSION "pic16-0.7"
 
 #define POST_DELAY  100
 #define UDELAY 2000
@@ -31,6 +31,7 @@
 #include "keypad.h"
 #include "backlight.h"
 #include "app.h"
+#include "alarm.h"
 #include "buttons.h"
 #include "mode.h"
 #include "power.h"
@@ -138,6 +139,7 @@ void main(void)
         // Side buttons and clock
         Buttons_Init();
         Clock_Init();
+        Alarm_Init();
 
         DBG_PRINT("\rcomplete.\r\n");
 

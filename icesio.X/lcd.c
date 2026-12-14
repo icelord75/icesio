@@ -278,3 +278,21 @@ void DisplayPrint(char *STR){
         for (uint8_t i = 0; i < 8; i++)
                 digit[i] = ASCII[(uint8_t)STR[i] - 32];
 }
+
+/* No division: subtracting tens is cheaper on PIC16 */
+void LCD_Put2(uint8_t *hi, uint8_t *lo, uint8_t val, bool blankZero)
+{
+        uint8_t tens = 0;
+        while (val >= 10) {
+                val -= 10;
+                tens++;
+        }
+        if (tens || !blankZero) *hi = numfont[tens];
+        *lo = numfont[val];
+}
+
+void LCD_Upper(char left, char right)
+{
+        Display.digit9  = ASCII[(uint8_t)left - 32];
+        Display.digit10 = ASCII[(uint8_t)right - 32];
+}

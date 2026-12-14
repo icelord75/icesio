@@ -28,6 +28,8 @@ typedef struct {
 } ModeDef;
 
 void Mode_Init(void);
+/* Draw the current screen again (after an alarm took the display) */
+void Mode_Redraw(void);
 /* Call once per TICK_MS with the polled input */
 void Mode_Tick(uint8_t pressed, char key);
 

@@ -46,6 +46,7 @@
 #include "beep.h"
 #include "keypad.h"
 #include "rtc.h"
+#include "alarm.h"
 #include "clock.h"
 
 #define CLOCK_24H           1   // 1 - 24-hour display, 0 - 12-hour display with AM/PM signs
@@ -240,18 +241,7 @@ static void CorrInput(uint8_t pressed, char key)
 
 /* ---------- display ---------- */
 
-/* Two digits of a 0..99 value; no division (subtracting tens is cheaper on PIC16) */
-static void Put2(uint8_t *hi, uint8_t *lo, uint8_t val, bool blankZero)
-{
-        uint8_t tens = 0;
-        while (val >= 10) {
-                val -= 10;
-                tens++;
-        }
-        if (tens || !blankZero) *hi = numfont[tens];
-        *lo = numfont[val];
-}
-
+#define Put2 LCD_Put2
 /* field - the field to hide (blink), CLK_TIME for none */
 static void Render(const RtcTime *t, ClockState screen, ClockState field, bool colon)
 {
@@ -300,8 +290,12 @@ static void Render(const RtcTime *t, ClockState screen, ClockState field, bool c
                 if (field != CLK_SET_MIN)  Put2(&Display.digit3, &Display.digit4, t->minute, false);
                 if (field != CLK_SET_SEC)  Put2(&Display.digit6, &Display.digit7, t->second, false);
                 Display.sign2 = colon ? COLON : 0;
-                if (screen == CLK_TIME)
+                if (screen == CLK_TIME) {
                         Put2(&Display.digit9, &Display.digit10, t->day, false);
+                        // ALM: an alarm is on (blinks while snoozed); SIG: hourly signal
+                        if (Alarm_AnyOn() && (colon || !Alarm_Snoozed())) Display.sign1 |= ALM;
+                        if (alarmSet.chimeOn) Display.sign1 |= SIG;
+                }
         }
 
         // One digit typed into the field being set: show it as "d_"

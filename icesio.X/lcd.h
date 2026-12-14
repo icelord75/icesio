@@ -3,6 +3,7 @@
 
 #include <xc.h> // include processor files - each processor file is guarded.
 #include <stdint.h>
+#include <stdbool.h>
 
 
 // Bit flags for each of the eight segments.
@@ -50,6 +51,10 @@ extern void DrawDisplay(void);
 extern void ClearDisplay(void);
 extern void ClearLCD(void);
 extern void DisplayPrint(char *STR);
+/* Two digits of a 0..99 value into hi/lo; blankZero hides a leading 0 */
+extern void LCD_Put2(uint8_t *hi, uint8_t *lo, uint8_t val, bool blankZero);
+/* Two characters in the small upper digits 9 and 10 (mode labels "A1", "Hr"...) */
+extern void LCD_Upper(char left, char right);
 
 struct LCDdef {
         uint8_t sign1,sign2,digit8,digit9,digit10;

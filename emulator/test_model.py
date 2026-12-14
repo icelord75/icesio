@@ -58,11 +58,40 @@ class ModelTests(unittest.TestCase):
         for key in keys:
             self.tap(key)
 
+    def on_time_screen(self):
+        # Day of month (10th) in the small upper digits: only the time screen shows it
+        return self.state["segments"][3:5] == [6, 63]
+
+    def keypad_test(self):
+        self.tap("MODE")                                # time -> alarm
+        self.tap("MODE")                                # alarm -> keypad test
+        self.assertEqual(self.state["segments"][-2:], [64, 64])
+
+    def set_time(self, hour, minute, second):
+        self.tap("PRGM")
+        self.type_keys(f"{hour:02}{minute:02}{second:02}.")
+        self.tick()
+
+    def set_alarm(self, number, hour, minute, day_steps=0):
+        """From the time screen: alarm `number` to hh:mm, `day_steps` presses
+        of + on the days field (0 = every day, 1 = Mon-Fri, 2 = Sat-Sun)"""
+        self.tap("MODE")
+        self.tap(str(number))
+        self.tap("PRGM")
+        self.type_keys(f"{hour:02}{minute:02}")
+        self.type_keys("+" * day_steps)
+        self.tap(".")
+        self.tap("MODE")                                # -> keypad test
+        self.tap("MODE")                                # -> time
+
+    def minutes(self, count):
+        for _ in range(count):
+            self.tick(600)
+
     def test_mode_and_matrix(self):
         initial = self.state["segments"]
-        self.tap("MODE")
+        self.keypad_test()
         self.assertNotEqual(self.state["segments"], initial)
-        self.assertEqual(self.state["segments"][-2:], [64, 64])
         for key in "789/456*123-0.=+":
             clicks = self.state["clicks"]
             self.tap(key)
@@ -73,11 +102,10 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(self.state["clicks"], clicks)
         self.tick(600)
         self.tick(600)
-        self.assertTrue(self.state["segments"][1] & 2)
+        self.assertTrue(self.on_time_screen())                  # back after 2 min idle
+        self.keypad_test()
         self.tap("MODE")
-        self.assertEqual(self.state["segments"][-2:], [64, 64])
-        self.tap("MODE")
-        self.assertTrue(self.state["segments"][1] & 2)
+        self.assertTrue(self.on_time_screen())
 
     def test_setting_and_midnight(self):
         self.tap("PRGM")
@@ -122,41 +150,151 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(self.state["weekday"], expected)
                 self.assertTrue(self.state["rtcc"].startswith(f"{year}-{month:02}-{day:02}"))
 
-    def test_backlight_on_key_and_timeout(self):
+    def lit(self):
         led = self.state["led"]
-        self.assertFalse(led["on"] and (led["r"] or led["g"] or led["b"]))
+        return bool(led["on"] and (led["r"] or led["g"] or led["b"]))
+
+    def test_no_backlight_on_keys(self):
+        # BACKLIGHT_ON_KEYS is off until we decide how the backlight should work
         self.tap("5")
-        led = self.state["led"]
-        self.assertTrue(led["on"])
-        self.assertEqual((led["current"], led["r"], led["g"], led["b"]), (9, 24, 24, 24))
-        self.tick(28)                                   # 2 s after the release: still lit
-        self.assertTrue(self.state["led"]["on"])
-        self.tick(2)                                    # 3 s: off and shut down
-        led = self.state["led"]
-        self.assertFalse(led["on"])
-        self.assertEqual((led["r"], led["g"], led["b"]), (0, 0, 0))
+        self.tick(count=10, buttons=1)
+        self.assertFalse(self.lit())
 
-    def test_backlight_stays_on_while_held(self):
-        self.tick(count=60, buttons=1)                  # MODE held 6 s
-        self.assertTrue(self.state["led"]["on"])
-        self.tick(29)
-        self.assertTrue(self.state["led"]["on"])
-        self.tick(2)
-        self.assertFalse(self.state["led"]["on"])
+    def seconds(self, count):
+        self.tick(10 * count)
 
-    def test_missing_led_driver_does_not_stop_the_watch(self):
-        for fault in ("nack", "stuck"):
+    def wait_ring(self, limit_s):
+        """Tick a second at a time until an alarm rings; True if it did"""
+        for _ in range(limit_s):
+            if self.state["alarm"]["ringing"]:
+                return True
+            self.seconds(1)
+        return self.state["alarm"]["ringing"]
+
+    def test_alarm_rings_snoozes_and_stops(self):
+        self.set_alarm(1, 7, 0)
+        self.set_time(6, 59, 50)
+        self.seconds(8)
+        self.assertFalse(self.state["alarm"]["ringing"])        # 06:59:58
+        self.seconds(3)
+        self.assertTrue(self.state["alarm"]["ringing"])         # 07:00:01
+        self.assertTrue(self.state["rtcc"].endswith("07:00:01"))
+        self.assertGreater(self.state["alarm"]["toneTicks"], 0)
+        self.tap("5")                                           # keypad key: snooze
+        self.assertFalse(self.state["alarm"]["ringing"])
+        self.assertTrue(self.state["alarm"]["snoozed"])
+        self.assertTrue(self.wait_ring(6 * 60))                 # 07:05
+        self.assertIn(" 07:05:0", self.state["rtcc"])
+        self.seconds(21)                                        # nobody answers: 20 s, then snooze
+        self.assertFalse(self.state["alarm"]["ringing"])
+        self.assertTrue(self.state["alarm"]["snoozed"])
+        self.assertTrue(self.wait_ring(6 * 60))                 # 07:10
+        self.assertIn(" 07:10:0", self.state["rtcc"])
+        self.tap("MODE")                                        # side button: stop for good
+        self.assertFalse(self.state["alarm"]["ringing"])
+        self.assertFalse(self.state["alarm"]["snoozed"])
+        self.assertFalse(self.wait_ring(30 * 60))
+
+    def test_alarm_snooze_runs_out(self):
+        self.set_alarm(2, 7, 0)
+        self.set_time(6, 59, 59)
+        rings, was = 0, False
+        for _ in range(40 * 60):                                # 40 minutes, nobody answers
+            self.seconds(1)
+            now = self.state["alarm"]["ringing"]
+            rings += now and not was
+            was = now
+        self.assertEqual(rings, 4)                              # the alarm and 3 snoozes
+        self.assertFalse(self.state["alarm"]["snoozed"])
+
+    def test_alarm_days(self):
+        self.set_alarm(3, 7, 0, day_steps=1)                    # Mon-Fri
+        self.tap("PRGM")
+        self.type_keys("===261219.")                            # Saturday 19.12.2026
+        self.set_time(6, 59, 0)
+        self.assertFalse(self.wait_ring(3 * 60))                # Saturday
+        self.minutes(24 * 60)
+        self.assertFalse(self.wait_ring(3 * 60))                # Sunday
+        self.minutes(24 * 60 - 7)
+        self.assertTrue(self.wait_ring(5 * 60))                 # Monday 07:00
+        self.assertTrue(self.state["rtcc"].startswith("2026-12-21 07:00"))
+
+    def test_alarm_settings_persist(self):
+        self.set_alarm(4, 21, 45, day_steps=2)                  # Sat-Sun
+        image = self.eeprom.read_bytes()
+        self.assertEqual(image[0x10], 0xA7)
+        self.assertEqual(tuple(image[0x10 + 1 + 3 * 3: 0x10 + 1 + 3 * 4]), (21, 45, 0x80 | 0x60))
+        self.stop(self.process)
+        self.start()
+        self.tap("MODE")
+        self.tap("4")
+        self.assertEqual(self.state["segments"][-2:], [92, 84])  # "on"
+
+    def test_hourly_signal_window(self):
+        self.tap("MODE")
+        self.type_keys("+++++")                                 # A1 -> Hr
+        self.tap(".")                                           # on, window 08..22 by default
+        self.tap("MODE"); self.tap("MODE")
+        for hour, inside in ((8, True), (21, True), (22, False), (23, False), (7, True)):
+            with self.subTest(hour=hour + 1):
+                self.set_time(hour, 59, 58)
+                self.tick(30)                                   # one request across hh:00:00
+                self.assertEqual(self.state["alarm"]["toneTicks"] > 0, inside)
+                self.assertFalse(self.state["alarm"]["ringing"])
+
+    def test_hourly_window_across_midnight(self):
+        self.tap("MODE")
+        self.type_keys("+++++")                                 # Hr
+        self.tap(".")                                           # on
+        self.tap("PRGM")
+        self.type_keys("2206")                                  # 22..06
+        self.tap("MODE"); self.tap("MODE")
+        for hour, inside in ((22, True), (2, True), (6, False), (5, True), (12, False)):
+            with self.subTest(hour=(hour + 1) % 24):
+                self.set_time(hour, 59, 58)
+                self.tick(30)
+                self.assertEqual(self.state["alarm"]["toneTicks"] > 0, inside)
+
+    def test_signal_light_only_is_silent(self):
+        self.tap("MODE")
+        self.type_keys("++++++")                                # AL: signal kind
+        self.type_keys("..")                                    # SOUnd -> bOtH -> LIGHt
+        self.tap("MODE"); self.tap("MODE")
+        self.set_alarm(1, 7, 0)
+        self.set_time(6, 59, 58)
+        self.assertTrue(self.wait_ring(5))
+        lit, tone = False, 0
+        for _ in range(10):
+            self.tick(1)
+            lit = lit or self.lit()
+            tone += self.state["alarm"]["toneTicks"]
+        self.assertTrue(lit)
+        self.assertEqual(tone, 0)
+
+    def test_signal_light_and_missing_led_driver(self):
+        for fault in (None, "nack", "stuck"):
             with self.subTest(fault=fault):
+                self.eeprom.unlink(missing_ok=True)     # fresh settings: signal back to SOUnd
                 self.start(i2c_fault=fault)
                 self.tap("MODE")
-                self.assertEqual(self.state["segments"][-2:], [64, 64])   # keypad test screen
-                self.assertFalse(self.state["led"]["r"] or self.state["led"]["g"])
+                for _ in range(6):
+                    self.tap("+")                       # -> AL: signal kind
+                self.tap(".")                           # SOUnd -> bOtH
+                self.tap("MODE"); self.tap("MODE")
+                self.set_alarm(5, 7, 0)
+                self.set_time(6, 59, 58)
+                self.assertTrue(self.wait_ring(5))
+                lit, tone = False, 0
+                for _ in range(10):                     # one second of ringing, tick by tick
+                    self.tick(1)
+                    lit = lit or self.lit()
+                    tone += self.state["alarm"]["toneTicks"]
+                self.assertEqual(lit, fault is None)    # flashing, if the LED answers
+                self.assertEqual(tone, 4)               # beep-beep-beep-beep
+                self.tap("PRGM")
+                self.assertFalse(self.state["alarm"]["ringing"])
+                self.assertFalse(self.lit())
                 self.assertEqual(self.state["i2c"]["ok"], fault != "stuck")
-                writes = self.state["i2c"]["writes"]
-                self.tap("MODE")                        # back to the time
-                self.assertNotEqual(self.state["segments"][-2:], [64, 64])
-                if fault == "stuck":                    # a dead bus is not retried
-                    self.assertEqual(self.state["i2c"]["writes"], writes)
 
 
 if __name__ == "__main__":

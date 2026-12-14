@@ -14,6 +14,7 @@
 #include "backlight.h"
 #include "i2c.h"
 #include "app.h"
+#include "alarm.h"
 
 struct port_h PORTHbits = {1, 1};
 struct pullups_h WPUHbits;
@@ -38,6 +39,8 @@ static bool eeprom_dirty;
 static struct tm watch = {.tm_year=2019, .tm_mon=3, .tm_mday=10,
                           .tm_hour=19, .tm_sec=26};
 static unsigned phase_ms, beep_ms, clicks, errors;
+static bool tone_on;                    /* Beep_Start() .. Beep_Stop() */
+static unsigned tone_ticks;             /* ticks with a tone in the last request */
 
 /* I2C bus: the devices answer by 7-bit address. ICESIO_I2C_FAULT=nack makes
    every device absent; =stuck never completes a transfer (bus hang). */
@@ -150,6 +153,9 @@ void DATAEE_WriteByte(uint16_t address, uint8_t value)
     eeprom_dirty = true;
 }
 
+void Beep_Start(void) { tone_on = true; }
+void Beep_Stop(void)  { tone_on = false; }
+
 void Beep_Click(void)
 {
     clicks++;
@@ -201,6 +207,7 @@ static void Tick(void)
 {
     AdvanceClock();
     App_Tick();             /* the firmware's own main-loop tick (app.c) */
+    if (tone_on) tone_ticks++;
 }
 
 static void Show(void)
@@ -210,11 +217,13 @@ static void Show(void)
     printf("{\"tickMs\":%u,\"elapsedMs\":%lu,\"weekday\":%d,\"rtcc\":"
            "\"%04d-%02d-%02d %02d:%02d:%02d\",\"setting\":%s,"
            "\"beepMs\":%u,\"clicks\":%u,\"errors\":%u,"
+           "\"alarm\":{\"ringing\":%s,\"snoozed\":%s,\"toneTicks\":%u},"
            "\"led\":{\"on\":%s,\"current\":%u,\"r\":%u,\"g\":%u,\"b\":%u},"
            "\"i2c\":{\"writes\":%u,\"nacks\":%u,\"ok\":%s},\"segments\":[",
            (unsigned)TICK_MS, elapsed_ms, watch.tm_wday, watch.tm_year, watch.tm_mon, watch.tm_mday,
            watch.tm_hour, watch.tm_min, watch.tm_sec,
            Clock_IsSetting() ? "true" : "false", beep_ms, clicks, errors,
+           Alarm_Ringing() ? "true" : "false", Alarm_Snoozed() ? "true" : "false", tone_ticks,
            ncp.running ? "true" : "false", ncp.current, ncp.pwm[2], ncp.pwm[1], ncp.pwm[0],
            i2c_writes, i2c_nacks, I2C_BusOk() ? "true" : "false");
     for (size_t i = 0; i < sizeof Display; i++) {
@@ -262,6 +271,7 @@ int main(int argc, char **argv)
     Buttons_Init();
     Keypad_Init();
     Clock_Init();
+    Alarm_Init();
     Mode_Init();
     Mode_Tick(0, 0);
     Show();
@@ -275,6 +285,7 @@ int main(int argc, char **argv)
         PORTHbits.RH1 = !(buttons & BTN_PRGM);
         contacts = (uint16_t)keys;
         beep_ms = 0;
+        tone_ticks = 0;
         while (count--) Tick();
         if (!Save(argv[1])) {
             fputs("Could not save simulated EEPROM\n", stderr);

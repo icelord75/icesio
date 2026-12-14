@@ -80,10 +80,13 @@ class PicTests(unittest.TestCase):
         self.addCleanup(model.close)
         return model
 
-    def press(self, model, buttons):
+    def press(self, model, buttons, key=None):
         tones = []
+        keys = 1 << "789/456*123-0.=+".index(key) if key else 0
         for tick in range(2 * PRESS_TICKS):
-            model.set_buttons(buttons if tick < PRESS_TICKS else 0)
+            down = tick < PRESS_TICKS
+            model.set_buttons(buttons if down else 0)
+            model.set_keys(keys if down else 0)
             model.advance(1)
             tones += model.beeps
         return tones
@@ -141,6 +144,27 @@ class PicTests(unittest.TestCase):
                     break
                 self.press(model, 2)
             self.assertEqual(model.mdb.memory(self.clock_state, 1)[0], 0)
+
+    def test_alarm_rings_with_real_tones(self):
+        model = self.model()
+        self.press(model, 1)                                    # time -> alarm screen
+        self.press(model, 2)                                    # PRGM: set alarm 1
+        for key in "0700.":
+            self.press(model, 0, key)
+        self.press(model, 1)                                    # back to the time
+        # Monday 14.12.2026 06:59:58
+        model.mdb.command("write /r 0xc10 0x26 0x12 0x01 0x14 0x06 0x59 0x58")
+        tones = []
+        for _ in range(40):
+            model.advance(1)
+            tones += model.beeps
+        # A beep lasts one main-loop pass: 100 ms on the board (Timer0); in
+        # ICESIO_SIM_BASIC the pass is __delay_ms(100) plus the loop's work
+        rings = [t for t in tones if t["ms"] < 80 or t["ms"] > 180]
+        beeps = [t for t in tones if 80 <= t["ms"] <= 180]
+        self.assertGreaterEqual(len(beeps), 4, tones)           # beep-beep-beep-beep...
+        self.assertEqual({t["hz"] for t in beeps}, {4167})
+        self.assertFalse(rings, f"unexpected tone lengths: {rings}")
 
     def test_rtcc_counts_across_new_year(self):
         model = self.model()

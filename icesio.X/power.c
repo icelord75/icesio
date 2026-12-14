@@ -27,6 +27,7 @@
 #include "main.h"
 #include "debug.h"
 #include "power.h"
+#include "alarm.h"
 
 /* LFINTOSC 31 kHz / 16 = 1937.5 Hz; period = TMR0H + 1 counts */
 #define T0_PRESCALE_LOG2    4                                   // 1:16
@@ -89,6 +90,9 @@ void Power_WaitTick(void)
         while (!TX2STAbits.TRMT);       // let the UART finish: Fosc stops in Sleep
 #endif
         uint8_t gie = INTCONbits.GIE;
+
+        // A tone (TMR2 + PWM3) needs Fosc: Idle keeps it running, Sleep stops it
+        CPUDOZEbits.IDLEN = Alarm_SoundOn() ? 1 : 0;
 
         INTCONbits.GIE = 0;
         PIE0bits.TMR0IE = 1;            // wake-up source (no ISR: GIE is off)

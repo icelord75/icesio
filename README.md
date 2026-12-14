@@ -75,7 +75,9 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 | [`app.c`](icesio.X/app.c)                | one main-loop tick: input, key click, backlight, current screen (shared with the emulator) |
 | [`mode.c`](icesio.X/mode.c)              | screens switched with MODE, return to the time screen when idle     |
 | [`power.c`](icesio.X/power.c)            | CPU sleeps between ticks, woken by Timer0 on LFINTOSC               |
-| [`keytest.c`](icesio.X/keytest.c)        | keypad test screen                                                  |
+| [`keytest.c`](icesio.X/keytest.c)        | keypad test screen (`DEBUG` builds and the emulator only)           |
+| [`alarm.c`](icesio.X/alarm.c)            | alarms, snooze, hourly signal; settings in the data EEPROM          |
+| [`alarmui.c`](icesio.X/alarmui.c)        | alarm screens: A1…A5, hourly signal, signal kind                    |
 | [`clock.c`](icesio.X/clock.c)            | time screen and time / date setting                                 |
 | [`rtc.c`](icesio.X/rtc.c)                | direct RTCC register access (replaces the MCC `RTCC_TimeGet/Set`)   |
 | [`buttons.c`](icesio.X/buttons.c)        | MODE / PRGM debouncing, auto-repeat                                 |
@@ -97,8 +99,10 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 - [x] Setting time and date with the side buttons or the keypad
 - [x] Rate correction in s/day, stored in EEPROM
 - [x] Key click on the buzzer
-- [x] RGB backlight on any key press, off 3 s after the last key (LED driver shut down in between)
-- [x] Screens switched with MODE (time, keypad test), back to the time after 2 min idle
+- [x] RGB backlight driver (lighting on key presses is switched off for now: how it should work is a TODO)
+- [x] Screens switched with MODE (time, alarm), back to the time after 2 min idle
+- [x] 5 alarms with days (every day, Mon–Fri, Sat–Sun or one weekday), snooze 5 min × 3, sound / sound and
+  light / light only; hourly signal with a configurable window of hours
 - [x] CPU asleep between 100 ms ticks (Timer0 on LFINTOSC wakes it; LCD and RTCC keep running)
 - [x] 4×4 keypad driver (test mode shows the pressed key)
 - [x] RGB LED, BME280, MMA8451 and HMC5883L drivers
@@ -115,7 +119,7 @@ date:   D D - M M - Y Y               shown while setting the date
 | Mode        | Button   | Action                                                                 |
 |-------------|----------|------------------------------------------------------------------------|
 | Time        | **PRGM** | enter setting mode                                                     |
-| Any screen  | **MODE** | next screen: time → keypad test → time (not while setting)            |
+| Any screen  | **MODE** | next screen: time → alarm → time (not while setting)                   |
 | Setting     | **PRGM** | next field: hour → minute → second → year → month → day → rate correction → done |
 | Setting     | **MODE** | +1 to the blinking field; hold to scroll                               |
 | Seconds     | **MODE** | reset to `00` and start the clock right away — press it on the time signal |
@@ -124,6 +128,28 @@ date:   D D - M M - Y Y               shown while setting the date
 | Setting     | **+ / −** | +1 / −1 to the field (on seconds: reset to `00`)                      |
 | Setting     | **.**    | finish setting                                                         |
 | Correction  | **MODE / +**, **−** | rate correction ±1 s/day; hold to repeat, after 3 s in steps of 10 |
+
+### Alarms
+
+```
+alarm:   H H : M M   o n     A 1      A1…A5, "on" / "oF"
+days:    d A Y   1 - 5       A 1      dAILy, dAY 1-5, dAY 6-7, dAY n (1 = Monday)
+hourly:  S I G       o n     H r      window "08-22" while setting
+signal:  S O U n d           A L      SOUnd / bOtH / LIGHt
+```
+
+| Screen   | Key        | Action                                                                  |
+|----------|------------|-------------------------------------------------------------------------|
+| Alarm    | **+ / −**  | next / previous entry: A1…A5, Hr (hourly signal), AL (signal kind)      |
+| Alarm    | **1…5**    | alarm 1…5                                                               |
+| Alarm    | **.**      | on / off (on AL: next signal kind)                                      |
+| Alarm    | **PRGM, =** | set: alarm hour → minute → days; hourly window from → to. A set alarm is switched on |
+| Setting  | **0…9**, **+ / −**, **MODE**, **.** | as for the time; on the days field **1…7** picks one weekday |
+| Ringing  | any key    | snooze: rings again in 5 min (3 times; also when nobody answers in 20 s) |
+| Ringing  | **MODE / PRGM** | stop                                                               |
+
+On the time screen **ALM** shows that an alarm is on (it blinks while snoozed) and **SIG** that the hourly
+signal is on. An alarm rings in any screen, even while the time is being set.
 
 Keypad (from the goodwatch firmware for the same module, matches the CA-53W):
 
@@ -174,7 +200,7 @@ cd icesio.X
 make -f nbproject/Makefile-default.mk CONF=default .build-conf
 ```
 
-Current size: **~5.3 K of 32 K words** program memory (16 %), **~265 B** RAM; with `DEBUG` ~9.8 K (the sensor
+Current size: **~7.7 K of 32 K words** program memory (24 %), **~325 B** RAM; with `DEBUG` ~12.3 K (the sensor
 dump pulls in the BME280 and MMA8451 code).
 
 ### Configuration
@@ -184,7 +210,10 @@ Compile-time switches, all at the top of their source files:
 | Define              | File        | Default | Meaning                                                    |
 |---------------------|-------------|---------|------------------------------------------------------------|
 | `CLOCK_24H`         | `clock.c`   | `1`     | 24-hour display; `0` for 12-hour with AM/PM                 |
-| `KEY_BEEP`          | `main.c`    | `1`     | click on every button / key press                          |
+| `KEY_BEEP`          | `app.c`     | `1`     | click on every button / key press                          |
+| `BACKLIGHT_ON_KEYS` | `app.c`     | `0`     | backlight on key presses (off until the TODO is settled)   |
+| `ALARM_RING_S`      | `alarm.c`   | `20`    | how long an alarm rings, s                                 |
+| `SNOOZE_MIN`, `SNOOZE_TIMES` | `alarm.c` | `5`, `3` | snooze interval and count                     |
 | `BACKLIGHT_S`       | `backlight.c` | `3`   | backlight stays on after the last key, s                   |
 | `BACKLIGHT_R/G/B`   | `backlight.c` | `24`  | backlight colour, PWM 0..31 per channel                    |
 | `MODE_RETURN_S`     | `mode.c`    | `120`   | back to the time screen after this many seconds idle       |

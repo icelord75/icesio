@@ -11,12 +11,12 @@ from pic import PicModel, find_mdb
 
 HERE = Path(__file__).resolve().parent
 FIRMWARE = HERE.parent / "icesio.X"
-MODULES = ("clock", "mode", "keytest", "lcd", "buttons", "keypad", "i2c", "led", "backlight", "app", "rtc")
+MODULES = ("clock", "mode", "keytest", "lcd", "buttons", "keypad", "i2c", "led", "backlight", "app", "rtc", "alarm", "alarmui")
 
 
 def build(path):
     subprocess.run([
-        "gcc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror",
+        "gcc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-DICESIO_KEYTEST",
         "-I", HERE, "-I", FIRMWARE, HERE / "model.c",
         *(FIRMWARE / (name + ".c") for name in MODULES), "-o", path,
     ], check=True)
