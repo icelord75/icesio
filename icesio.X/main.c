@@ -12,7 +12,7 @@
  *   LED: ON Semiconductor NCP5623CMUTBG - Triple Output I2C Controlled RGB LED Driver
  *
  */
-#define __VERSION "pic16-0.5"
+#define __VERSION "pic16-0.6"
 
 #define POST_DELAY  100
 #define UDELAY 2000
@@ -45,6 +45,8 @@ void main(void)
         
         // initialize the device
         SYSTEM_Initialize();
+        // Peripheral modules the firmware never uses: off (PMD)
+        Power_DisableUnusedModules();
 
         // Enable the Global Interrupts
         INTERRUPT_GlobalInterruptEnable();

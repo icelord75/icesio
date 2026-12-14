@@ -37,6 +37,33 @@
 #error "TICK_MS out of range for Timer0 at this prescaler"
 #endif
 
+void Power_DisableUnusedModules(void)
+{
+        /* Kept on: SYSC (clock to all peripherals - never switch it off),
+           IOC (keypad wake-up), NVM (data EEPROM), FVR (may feed the LCD
+           bias charge pump - not checked against the datasheet yet),
+           TMR0 (sleep tick), TMR2 + PWM3 (buzzer), RTCC, MSSP1 (I2C),
+           LCD. EUSART2 is switched off by Uart_Init() outside DEBUG. */
+        PMD0bits.ACTMD   = 1;           // active clock tuning
+        PMD1bits.TMR1MD  = 1;
+        PMD1bits.TMR4MD  = 1;
+        PMD2bits.ZCDMD   = 1;           // zero-cross detector
+        PMD2bits.CMP1MD  = 1;
+        PMD2bits.CMP2MD  = 1;
+        PMD2bits.ADCMD   = 1;
+        PMD2bits.DACMD   = 1;
+        PMD3bits.CCP1MD  = 1;
+        PMD3bits.CCP2MD  = 1;
+        PMD3bits.CCP4MD  = 1;           // PWM4
+        PMD4bits.CWG1MD  = 1;
+        PMD4bits.UART1MD = 1;           // EUSART1
+        PMD5bits.CLC1MD  = 1;
+        PMD5bits.CLC2MD  = 1;
+        PMD5bits.CLC3MD  = 1;
+        PMD5bits.CLC4MD  = 1;
+        PMD5bits.SMT1MD  = 1;
+}
+
 void Power_Init(void)
 {
         PIE0bits.TMR0IE = 0;
