@@ -46,6 +46,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/":
             self.respond((HERE / "watch.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/segments":
+            self.respond((HERE / "segments.html").read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/state":
             self.respond(self.server.state, "application/json")
         else:

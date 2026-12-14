@@ -12,7 +12,7 @@
  *   LED: ON Semiconductor NCP5623CMUTBG - Triple Output I2C Controlled RGB LED Driver
  *
  */
-#define __VERSION "pic16-0.7"
+#define __VERSION "pic16-0.8"
 
 #define POST_DELAY  100
 #define UDELAY 2000

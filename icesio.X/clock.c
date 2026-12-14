@@ -8,7 +8,8 @@
  *                  MODE - next screen (mode.c)
  *   Setting mode:  PRGM - next field:
  *                         hour -> minute -> second -> year -> month -> day ->
- *                         rate correction (COR) -> exit
+ *                         rate correction (COR) -> upper digits (dAtE / dAY)
+ *                         -> weekday language (rU / En) -> exit
  *                  MODE - change the blinking field (+1, hold for auto-repeat);
  *                         on seconds - reset to 00 and start the clock
  *                         right away (press it on the time signal)
@@ -47,6 +48,8 @@
 #include "keypad.h"
 #include "rtc.h"
 #include "alarm.h"
+
+#define Put2 LCD_Put2
 #include "clock.h"
 
 #define CLOCK_24H           1   // 1 - 24-hour display, 0 - 12-hour display with AM/PM signs
@@ -77,6 +80,15 @@
 #define CLK_SET_MON     5
 #define CLK_SET_DAY     6
 #define CLK_SET_COR     7
+#define CLK_SET_TOP     8       // upper digits on the time screen: date / weekday
+#define CLK_SET_LANG    9       // weekday names: RU / EN
+#define CLK_LAST_FIELD  CLK_SET_LANG
+
+/* Display preferences, one byte in data EEPROM after the rate correction */
+#define EE_PREFS            0xF003
+#define PREF_WEEKDAY        0x01        // upper digits show the weekday, not the date
+#define PREF_ENGLISH        0x02        // weekday names in English
+#define PREF_MASK           0x03
 typedef uint8_t ClockState;
 
 static ClockState state = CLK_TIME;
@@ -94,6 +106,26 @@ static uint8_t    entryValue;   // the digit typed so far
 
 static int16_t    corr;         // rate correction, s/day (+ = watch is slow)
 static int16_t    corrSaved;    // value in EEPROM
+static uint8_t    prefs;        // PREF_* bits
+static uint8_t    prefsSaved;
+
+/* Weekday names for the upper cluster: {digit8, digit9, digit10}, segments
+   (A=1 ... G=0x40, DP=0x80); index = RTCC weekday, 0 = Sunday.
+   digit8 is the "C" frame (A, F, D only) left of digit9. It joins digit9
+   into English capitals: A + digit9 A|E|F = T, A|F + П = M, D|F + U = W.
+   The DP of digit10 is the small wedge at its top-left corner: wedge + A + F + E
+   is a capital Т. Russian В looks like 8. Drawn in the segment editor. */
+#define CAP_T   0xB1                    // DP | A | F | E, digit10 only
+static const uint8_t dayName[2][7][3] = {
+        {       // RU: ВС ПН ВТ СР ЧТ ПТ СБ
+                {0, 0x7F, 0x39}, {0, 0x37, 0x76}, {0, 0x7F, CAP_T}, {0, 0x39, 0x73},
+                {0, 0x66, CAP_T}, {0, 0x37, CAP_T}, {0, 0x39, 0x7D}
+        },
+        {       // EN: SU MO TU WE TH Fr SA
+                {0, 0x6D, 0x3E}, {0x21, 0x37, 0x3F}, {0x01, 0x31, 0x3E}, {0x28, 0x1E, 0x79},
+                {0x01, 0x31, 0x76}, {0, 0x71, 0x50}, {0, 0x6D, 0x77}
+        }
+};
 static int32_t    corrAcc;      // accumulated error, 1/86400 s
 static int8_t     corrLastSec = -1;
 static uint8_t    corHold;      // COR field: ticks the +/- input is held
@@ -149,6 +181,34 @@ static void CorrLoad(void)
                 if (v >= -COR_MAX && v <= COR_MAX) corr = v;
         }
         corrSaved = corr;
+}
+
+static void PrefsLoad(void)
+{
+        prefs = DATAEE_ReadByte(EE_PREFS);
+        if (prefs & (uint8_t)~PREF_MASK) prefs = 0;     // blank EEPROM (0xFF): date, RU
+        prefsSaved = prefs;
+}
+
+static void PrefsSave(void)
+{
+        if (prefs == prefsSaved) return;
+        DATAEE_WriteByte(EE_PREFS, prefs);
+        prefsSaved = prefs;
+}
+
+/* Upper digits of the time screen: day of month or weekday name */
+static void PutTop(const RtcTime *t)
+{
+        if (prefs & PREF_WEEKDAY) {
+                const uint8_t *n = dayName[(prefs & PREF_ENGLISH) ? 1 : 0][t->weekday < 7 ? t->weekday : 0];
+                Display.digit8  = n[0];
+                Display.digit9  = n[1];
+                Display.digit10 = n[2];
+        } else {
+                Display.digit8 = 0;
+                Put2(&Display.digit9, &Display.digit10, t->day, false);
+        }
 }
 
 static void CorrSave(void)
@@ -241,13 +301,21 @@ static void CorrInput(uint8_t pressed, char key)
 
 /* ---------- display ---------- */
 
-#define Put2 LCD_Put2
 /* field - the field to hide (blink), CLK_TIME for none */
 static void Render(const RtcTime *t, ClockState screen, ClockState field, bool colon)
 {
         ClearDisplay();
 
-        if (screen == CLK_SET_COR) {
+        if (screen == CLK_SET_TOP || screen == CLK_SET_LANG) {
+                // Main digits: the choice; upper digits: what the time screen will show
+                if (field != screen) {
+                        if (screen == CLK_SET_TOP) DisplayPrint((prefs & PREF_WEEKDAY) ? "dAY     " : "dAtE    ");
+                        else                       DisplayPrint((prefs & PREF_ENGLISH) ? "LAnG  En" : "LAnG  rU");
+                } else if (screen == CLK_SET_LANG) {
+                        DisplayPrint("LAnG    ");
+                }
+                PutTop(t);
+        } else if (screen == CLK_SET_COR) {
                 // "COR" and the value right-aligned, "-" in front if negative
                 Display.digit0 = ASCII['C' - 32];
                 Display.digit1 = ASCII['o' - 32];      // capital O would look like 0
@@ -291,7 +359,7 @@ static void Render(const RtcTime *t, ClockState screen, ClockState field, bool c
                 if (field != CLK_SET_SEC)  Put2(&Display.digit6, &Display.digit7, t->second, false);
                 Display.sign2 = colon ? COLON : 0;
                 if (screen == CLK_TIME) {
-                        Put2(&Display.digit9, &Display.digit10, t->day, false);
+                        PutTop(t);
                         // ALM: an alarm is on (blinks while snoozed); SIG: hourly signal
                         if (Alarm_AnyOn() && (colon || !Alarm_Snoozed())) Display.sign1 |= ALM;
                         if (alarmSet.chimeOn) Display.sign1 |= SIG;
@@ -346,6 +414,7 @@ static void LeaveSetting(void)
                 WriteTime(&cur);
 
         CorrSave();
+        PrefsSave();
         corrLastSec = -1;   // restart counting from the new time
         state = CLK_TIME;
         lastSec = -1;       // force a redraw
@@ -363,6 +432,12 @@ static void Step(int8_t dir)
 {
         entryCount = 0;
         switch (state) {
+        case CLK_SET_TOP:
+                prefs ^= PREF_WEEKDAY;
+                break;
+        case CLK_SET_LANG:
+                prefs ^= PREF_ENGLISH;
+                break;
         case CLK_SET_HOUR:
                 edit.hour = Wrap(edit.hour, dir, 24);
                 hourEdited = true;
@@ -443,7 +518,7 @@ static bool SetField(uint8_t v)
 static bool NextField(void)
 {
         entryCount = 0;
-        if (state == CLK_SET_COR) {
+        if (state == CLK_LAST_FIELD) {
                 LeaveSetting();
                 return true;
         }
@@ -483,6 +558,7 @@ static bool Digit(uint8_t d)
 void Clock_Init(void)
 {
         CorrLoad();
+        PrefsLoad();
         RTCCAL = 0;                     // no hardware calibration, see CorrTick()
         state = CLK_TIME;
         lastSec = -1;
@@ -545,7 +621,7 @@ void Clock_Tick(uint8_t pressed, char key)
                 Step(+1);
         } else if (key == '-') {
                 Step(-1);
-        } else if (key >= '0' && key <= '9') {
+        } else if (key >= '0' && key <= '9' && state <= CLK_SET_DAY) {
                 left = Digit((uint8_t)(key - '0'));
         } else if (key == '.') {
                 LeaveSetting();

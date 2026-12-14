@@ -154,6 +154,34 @@ class ModelTests(unittest.TestCase):
         led = self.state["led"]
         return bool(led["on"] and (led["r"] or led["g"] or led["b"]))
 
+    def test_top_digits_date_or_weekday_in_two_languages(self):
+        names = {       # digit8, digit9, digit10
+            "ru": [[0, 0x37, 0x76], [0, 0x7F, 0xB1], [0, 0x39, 0x73], [0, 0x66, 0xB1],
+                   [0, 0x37, 0xB1], [0, 0x39, 0x7D], [0, 0x7F, 0x39]],      # ПН ВТ СР ЧТ ПТ СБ ВС
+            "en": [[0x21, 0x37, 0x3F], [0x01, 0x31, 0x3E], [0x28, 0x1E, 0x79], [0x01, 0x31, 0x76],
+                   [0, 0x71, 0x50], [0, 0x6D, 0x77], [0, 0x6D, 0x3E]],      # MO TU WE TH Fr SA SU
+        }
+        def set_date(day):
+            self.tap("PRGM")
+            self.type_keys(f"==={26:02}12{day:02}.")            # Monday 14.12.2026 + n
+        set_date(14)
+        self.assertEqual(self.state["segments"][2:5], [0, 6, 102])         # date "14" by default
+        self.tap("PRGM")
+        self.type_keys("=======+.")                             # upper digits: dAY
+        self.assertEqual(self.eeprom.read_bytes()[3], 0x01)
+        for lang in ("ru", "en"):
+            if lang == "en":
+                self.tap("PRGM")
+                self.type_keys("========+.")                  # language: En
+                self.assertEqual(self.eeprom.read_bytes()[3], 0x03)
+            for n in range(7):
+                with self.subTest(lang=lang, day=14 + n):
+                    set_date(14 + n)
+                    self.assertEqual(self.state["segments"][2:5], names[lang][n])
+        self.stop(self.process)
+        self.start()                                            # kept in the EEPROM
+        self.assertEqual(self.state["segments"][2:5], names["en"][6])
+
     def test_no_backlight_on_keys(self):
         # BACKLIGHT_ON_KEYS is off until we decide how the backlight should work
         self.tap("5")

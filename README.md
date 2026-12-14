@@ -98,6 +98,7 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 - [x] Time display with a blinking colon and the day of month
 - [x] Setting time and date with the side buttons or the keypad
 - [x] Rate correction in s/day, stored in EEPROM
+- [x] Upper digits show the date or the weekday, weekday names in Russian or English
 - [x] Key click on the buzzer
 - [x] RGB backlight driver (lighting on key presses is switched off for now: how it should work is a TODO)
 - [x] Screens switched with MODE (time, alarm), back to the time after 2 min idle
@@ -258,6 +259,10 @@ count. Asynchronous wake-up and external devices remain outside this mode.
 
 For fast logic tests with a simulated RTCC and EEPROM, install Python 3 and GCC and
 run `python3 -B emulator/run.py` to use the C model.
+
+The same server has a segment editor at `/segments`: click segments and indicators on
+the LCD drawing to get ready-to-paste C lines (`Display.digit9 = 0x37;  // A|B|C|E|F`).
+It can also grab the current emulator screen and load such lines back.
 
 Open [the emulator on localhost](http://127.0.0.1:8765/). If that port is occupied, add
 `--port 8766` and open the address printed in the terminal.
