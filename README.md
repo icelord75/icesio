@@ -348,7 +348,9 @@ schematic.png          schematic, rev. V2
   normal builds switch EUSART2 off and give RG1 to the keypad, debug builds keep the UART there and don't
   scan the bottom row (0 . = +).
 - **Unused peripherals are off (PMD).** `Power_DisableUnusedModules()` switches off every module the firmware
-  does not use. FVR is kept on until the datasheet confirms the LCD bias charge pump does not need it.
+  does not use. FVR is left as it is: it is already off
+  (FVREN = 0 after reset), and the LCD runs from the charge pump only (LCDVSRC = 0110), which does not use it
+  (Microchip TB3205: only LCDVSRC = 0011 takes VLCD3 from the FVR).
 - **SOSC and LCD pins used by the keypad.** `Keypad_Init()` switches off the secondary oscillator
   (RC0/RC1) and the unused LCD segments SEG27/SEG28 (RC6/RC7) that MCC had enabled.
 - The keypad layout comes from goodwatch and has not been checked on this board yet.

@@ -42,8 +42,11 @@
 void Power_DisableUnusedModules(void)
 {
         /* Kept on: SYSC (clock to all peripherals - never switch it off),
-           IOC (keypad wake-up), NVM (data EEPROM), FVR (may feed the LCD
-           bias charge pump - not checked against the datasheet yet),
+           IOC (keypad wake-up), NVM (data EEPROM), FVR (left alone: it is
+           already off - FVRCON is never written, FVREN = 0 after reset - and
+           the LCD runs from the charge pump, LCDVSRC = 0110, which does not
+           use the FVR (only LCDVSRC = 0011 does, Microchip TB3205), so
+           FVRMD would save nothing),
            TMR0 (sleep tick), TMR2 + PWM3 (buzzer), RTCC, MSSP1 (I2C),
            LCD. EUSART2 is switched off by Uart_Init() outside DEBUG. */
         PMD0bits.ACTMD   = 1;           // active clock tuning

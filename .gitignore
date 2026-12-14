@@ -35,3 +35,6 @@ icesio.X/cmake/
 
 # Backup copies made before edits (<file>.bak-YYYYMMDD-<what>)
 *.bak-*
+
+# MCC autosave manifest (regenerated on every open)
+icesio.X/mcc-manifest-autosave.yml
