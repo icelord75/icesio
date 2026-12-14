@@ -110,7 +110,7 @@ void BME280_Init(void) {
 #ifdef DEBUG
     uint8_t bme_id;
     BMERead(ID_ADR, 1, &bme_id);
-    DBG_PRINTF("BME: %02x\r\n", bme_id);
+    DBG_PRINT("BME id "); DBG_HEX(bme_id); DBG_PRINT("\r\n");   // 60 expected
 #endif
 
     uint8_t temp = RESET_VAL;
@@ -222,7 +222,7 @@ void BME280_UpdateValues(void) {
         temperature = BME280_compensate_T_int32(temperatureRaw);
         pressure = BME280_compensate_P_int64(pressureRaw);
         humidity = bme280_compensate_H_int32(humidityRaw);        
-        DBG_PRINTF("P:%lu T:%ld H:%lu\r\n", pressure, temperature, humidity);
+
     }
 }
 

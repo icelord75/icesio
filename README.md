@@ -87,7 +87,7 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 | [`bme280.c`](icesio.X/bme280.c)          | BME280 temperature / humidity / pressure                            |
 | [`mma8451.c`](icesio.X/mma8451.c)        | MMA8451 accelerometer (based on [yangosoft/pic_mma8451](https://github.com/yangosoft/pic_mma8451)) |
 | [`compass.c`](icesio.X/compass.c)        | HMC5883L compass (disabled for now)                                 |
-| [`uart.c`](icesio.X/uart.c), [`debug.h`](icesio.X/debug.h) | debug output: `DBG_PRINT()` / `DBG_PRINTF()`, compiled only with `DEBUG` |
+| [`uart.c`](icesio.X/uart.c), [`debug.h`](icesio.X/debug.h) | minimal debug output: `DBG_PRINT()`, `DBG_DEC()`, `DBG_HEX()` (no printf), compiled only with `DEBUG` |
 
 ### What works
 
@@ -173,7 +173,8 @@ cd icesio.X
 make -f nbproject/Makefile-default.mk CONF=default .build-conf
 ```
 
-Current size: **~6.0 K of 32 K words** program memory (18 %), **324 B** RAM; with `DEBUG` ~11.7 K (printf).
+Current size: **~6.3 K of 32 K words** program memory (19 %), **~330 B** RAM; with `DEBUG` ~10.7 K (the sensor
+dump pulls in the BME280 and MMA8451 code).
 
 ### Configuration
 
@@ -266,9 +267,10 @@ schematic.png          schematic, rev. V2
 
 ## Known issues
 
-- **Fosc changed by hand.** The clock was raised from 250 kHz to 1 MHz in `mcc_generated_files/` (`OSCCON1`,
-  `_XTAL_FREQ`, UART divider) so the main loop fits in 100 ms. `icesio.mc3` still has the old setting:
-  set HFINTOSC 1 MHz with divider 1:1 and EUSART2 19200 bps in MCC before regenerating, or the edits are lost.
+- **Fosc 1 MHz set by hand.** The clock was raised from 250 kHz to 1 MHz so the main loop fits in 100 ms,
+  first in `mcc_generated_files/` (`OSCCON1`, `_XTAL_FREQ`, UART divider), then in `icesio.mc3` (HFINTOSC
+  divider 1:1, EUSART2 19200 bps). The `.mc3` edit was not checked in MCC: open it there and compare the
+  regenerated files with git before relying on a regeneration.
 - **RTCC runs from MFINTOSC.** The SOSC crystal pins are used by the keypad, so the clock runs from the
   internal oscillator (about ±1–2 %, and it drifts with temperature). The [rate correction](#rate-correction)
   compensates the average error; a 32.768 kHz crystal is planned for the next board revision.

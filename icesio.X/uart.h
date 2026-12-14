@@ -1,28 +1,21 @@
-/* 
+/*
  * File:   uart.h
- * Author: ice
  *
- * Created on April 22, 2019, 10:14 AM
+ * Debug UART (see debug.h). Use the DBG_ macros, not these functions.
  */
 
 #ifndef UART_H
-#define	UART_H
+#define UART_H
 
-#ifdef	__cplusplus
-extern "C" {
-#endif
+#include <stdint.h>
 
-/* Debug builds (DEBUG): switch the EUSART2 transmitter on.
+/* DEBUG builds: switch the EUSART2 transmitter on.
    Normal builds: switch EUSART2 off completely and free RG1 for the keypad. */
 void Uart_Init(void);
 
-/* Only in DEBUG builds - use DBG_PRINT() / DBG_PRINTF() from debug.h */
-void print (char *string);
+/* Only in DEBUG builds */
+void print(const char *string);
+void print_dec(int32_t value);      /* signed decimal */
+void print_hex(uint8_t value);      /* two hex digits */
 
-
-#ifdef	__cplusplus
-}
-#endif
-
-#endif	/* UART_H */
-
+#endif  /* UART_H */

@@ -82,7 +82,6 @@ bool MMAInit(uint8_t wakeupTreshold) {
 
         // wait for the message to be sent or status has changed.
         while (status == I2C1_MESSAGE_PENDING) {
-            DBG_PRINTF(".");
             timeout--;
             if(0 == timeout)
             {
@@ -91,7 +90,6 @@ bool MMAInit(uint8_t wakeupTreshold) {
         };
 
         if (status == I2C1_MESSAGE_COMPLETE) {
-            DBG_PRINTF("\nTrans complete! %d \n", pData);
             if (pData != 0x1a) {
                 return false;
             }
@@ -104,7 +102,7 @@ bool MMAInit(uint8_t wakeupTreshold) {
         return false;
     }
     
-    DBG_PRINTF("Reset\n");
+    DBG_PRINT("MMA reset\r\n");
 
     writeRegister8(MMA8451_REG_CTRL_REG2, 0x40); // reset
 
@@ -163,11 +161,9 @@ uint8_t readRegister2(uint8_t address) {
 
         // wait for the message to be sent or status has changed.
         while (status == I2C1_MESSAGE_PENDING) {
-            DBG_PRINTF(".");
         };
 
         if (status == I2C1_MESSAGE_COMPLETE) {
-            DBG_PRINTF("\nTrans complete! %d \n", pData);
             return pData;
 
         }
@@ -202,11 +198,9 @@ void MMAGetAccel(int16_t *x, int16_t *y, int16_t *z) {
 
         // wait for the message to be sent or status has changed.
         while (status == I2C1_MESSAGE_PENDING) {
-            DBG_PRINTF(".");
         };
 
         if (status == I2C1_MESSAGE_COMPLETE) {
-            DBG_PRINTF("\nTrans complete!\n");
             //OK
     
 

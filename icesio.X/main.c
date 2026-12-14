@@ -162,12 +162,19 @@ void main(void)
                         int16_t x, y, z;
                         dbgTicks = 0;
 #if USE_COMPASS
-                        DBG_PRINTF("C X:%d Y:%d Z:%d\r\n", X_axis, Y_axis, Z_axis);
+                        DBG_PRINT("C X:"); DBG_DEC(X_axis);
+                        DBG_PRINT(" Y:");  DBG_DEC(Y_axis);
+                        DBG_PRINT(" Z:");  DBG_DEC(Z_axis); DBG_PRINT("\r\n");
 #endif
                         BME280_UpdateValues();
-                        DBG_PRINTF("T:%ld P:%lu H:%lu\r\n", BME280_Temperature(), BME280_Pressure(), BME280_Humidity());
+                        DBG_PRINT("T:");  DBG_DEC(BME280_Temperature());  // 0.01 C
+                        DBG_PRINT(" P:"); DBG_DEC(BME280_Pressure());     // Pa * 256
+                        DBG_PRINT(" H:"); DBG_DEC(BME280_Humidity());     // %RH * 1024
+                        DBG_PRINT("\r\n");
                         MMAGetAccel(&x, &y, &z);
-                        DBG_PRINTF("A X:%d Y:%d Z:%d\r\n", x, y, z);
+                        DBG_PRINT("A X:"); DBG_DEC(x);
+                        DBG_PRINT(" Y:");  DBG_DEC(y);
+                        DBG_PRINT(" Z:");  DBG_DEC(z); DBG_PRINT("\r\n");
                 }
 #endif
 
