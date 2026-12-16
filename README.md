@@ -326,7 +326,6 @@ icesio.X/              firmware (MPLAB X project)
 emulator/              browser emulator, C model, and tests
 hardware/              rev. V2 in KiCad: open icesio_V2.kicad_pro
 icesio2_2019-03-12.zip Gerber + drill files of the 2019-03-12 board
-icesio.docx            draft of the operation guide
 front.png, back.png    board renders
 schematic.png          schematic, rev. V2
 ```
