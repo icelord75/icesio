@@ -16,6 +16,8 @@
 #include "alarm.h"
 #include "stopwatch.h"
 #include "timer.h"
+#include "clock.h"
+#include "i2c.h"
 #include "app.h"
 
 #define KEY_BEEP            1   // 1 - click the buzzer on every button / key press (not on auto-repeat)
@@ -34,8 +36,12 @@ void App_Tick(void)
         Backlight_Tick(Buttons_Held() || Keypad_Held() || key);
 #endif
 
-        // Stopwatch and timers count in the background, on RTCC seconds
-        Timer_Count(Stopwatch_Count());
+        // In the background, on any screen: the rate correction first (it may
+        // move the RTCC seconds), then the stopwatch and timers on RTCC seconds
+        Clock_Count();
+        uint8_t seconds = Stopwatch_Count();
+        Timer_Count(seconds);
+        I2C_Count(seconds);             // a dead I2C bus is tried again after a minute
 
         // A ringing alarm or timer owns the screen and the keys; otherwise the current screen
         if (!Alarm_Tick(pressed, key) && !Timer_Tick(pressed, key))

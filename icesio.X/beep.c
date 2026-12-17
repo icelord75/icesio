@@ -14,6 +14,7 @@
  */
 
 #include <xc.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include "mcc_generated_files/mcc.h"    // _XTAL_FREQ for __delay_ms
 #include "beep.h"
@@ -29,6 +30,8 @@
 
 #define PPS_LATCH       0x00    // RxyPPS: pin driven by LATx
 #define PPS_PWM3OUT     0x0B    // RxyPPS: PWM3 output (PIC16F19197 EDC)
+
+static bool beeping;            // the tone is on (one buzzer for the alarm, chime and timers)
 
 void Beep_Init(void)
 {
@@ -59,6 +62,7 @@ void Beep_Start(void)
         T2CONbits.ON = 1;
         PWM3CONbits.EN = 1;
         RG0PPS = PPS_PWM3OUT;
+        beeping = true;
 }
 
 void Beep_Stop(void)
@@ -66,6 +70,19 @@ void Beep_Stop(void)
         RG0PPS = PPS_LATCH;                     // back to LATG0 = 0: transistor off
         PWM3CONbits.EN = 0;
         T2CONbits.ON = 0;
+        beeping = false;
+}
+
+void Beep_Tone(bool on)
+{
+        if (on == beeping) return;
+        if (on) Beep_Start();
+        else    Beep_Stop();
+}
+
+bool Beep_IsOn(void)
+{
+        return beeping;
 }
 
 void Beep_Click(void)

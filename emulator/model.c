@@ -87,6 +87,9 @@ void I2C1_MasterWrite(uint8_t *data, uint8_t length, uint16_t address, I2C1_MESS
     for (uint8_t i = 0; i < length; i++) Ncp5623Command(data[i]);
     *flag = I2C1_MESSAGE_COMPLETE;
 }
+/* I2C1_Reset() (added to the MCC driver): a stuck bus stays stuck */
+void I2C1_Reset(void) { }
+
 static unsigned long elapsed_ms;
 
 uint8_t Sim_PortC(void)
@@ -159,6 +162,8 @@ void DATAEE_WriteByte(uint16_t address, uint8_t value)
 
 void Beep_Start(void) { tone_on = true; }
 void Beep_Stop(void)  { tone_on = false; }
+void Beep_Tone(bool on) { tone_on = on; }
+bool Beep_IsOn(void) { return tone_on; }
 
 void Beep_Click(void)
 {

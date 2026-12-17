@@ -32,8 +32,9 @@ extern TimerDef timerSet[TIMER_COUNT];  // edited by timerui.c, then Timer_Save(
 void Timer_Init(void);                  // load the settings from EEPROM
 void Timer_Save(void);                  // write the bytes that changed
 
-/* Call once per TICK_MS after Stopwatch_Count(), with its result */
-void Timer_Count(bool newSecond);
+/* Call once per TICK_MS after Stopwatch_Count(), with its result:
+   the RTCC seconds to count down */
+void Timer_Count(uint8_t seconds);
 
 /* Call after Alarm_Tick() when no alarm rings. While a timer rings it owns
    the screen and the input: returns true, and the caller skips Mode_Tick().
@@ -49,6 +50,5 @@ void Timer_Left(uint8_t n, uint8_t hms[3]);     // time left: hour, minute, seco
 void Timer_Preview(uint8_t sound, uint8_t color);
 
 uint8_t Timer_Ringing(void);              // the timer ringing, 1..TIMER_COUNT, 0 = quiet
-bool Timer_SoundOn(void);               // a tone is playing: no full Sleep
 
 #endif  /* TIMER_H */

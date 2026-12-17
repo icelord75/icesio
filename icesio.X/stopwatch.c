@@ -19,6 +19,8 @@
  * where in the RTCC second the stopwatch was started, so the tenths run on
  * from the start press and the seconds step when they wrap, one RTCC second
  * after the previous step.
+ *   When the rate correction moves the RTCC seconds, the stopwatch and the
+ * timers follow it: a second skipped forward counts, one moved back does not.
  */
 
 #include <stdbool.h>
@@ -36,6 +38,7 @@
 uint8_t secondTicks;
 
 static int8_t   lastSecond = -1;
+static uint8_t  owed;                       // RTCC moved back by the rate correction: seconds not to count
 static bool     running;
 static uint8_t  hours, minutes, seconds;   // whole seconds counted
 static uint8_t  tenths;                     // shown while stopped
@@ -68,27 +71,39 @@ static void StepSecond(void)
         running = false;
 }
 
-bool Stopwatch_Count(void)
+uint8_t Stopwatch_Count(void)
 {
         RtcTime t;
-        bool newSecond = false;
+        uint8_t steps = 0;
 
         if (Rtc_Read(&t) && (int8_t)t.second != lastSecond) {
-                newSecond = lastSecond >= 0;
+                if (lastSecond >= 0) {
+                        int8_t d = (int8_t)t.second - lastSecond;
+                        if (d < 0) d += 60;
+                        // +1: a second; +2: the rate correction moved the seconds
+                        // on (or a tick was late); -1: moved back, the next second
+                        // is owed. Anything else is a new time set by hand: one step.
+                        if (d == 59)     owed++;
+                        else if (d == 2) steps = 2;
+                        else             steps = 1;
+                        while (steps && owed) {
+                                steps--;
+                                owed--;
+                        }
+                }
                 lastSecond = (int8_t)t.second;
                 secondTicks = 0;
         } else if (secondTicks < TICKS_PER_S - 1) {
                 secondTicks++;
         }
 
-        if (running) {
-                if (newSecond) {
-                        if (stepDue) StepSecond();      // slow tick: last step not reached yet
-                        stepDue = true;
-                }
-                if (stepDue && secondTicks >= startTick) StepSecond();
+        if (running && steps) {
+                if (stepDue) StepSecond();              // slow tick: last step not reached yet
+                for (uint8_t i = 1; i < steps; i++) StepSecond();      // the correction's extra second
+                stepDue = true;
         }
-        return newSecond;
+        if (running && stepDue && secondTicks >= startTick) StepSecond();
+        return steps;
 }
 
 static uint8_t Tenths(void)

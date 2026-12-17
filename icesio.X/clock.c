@@ -13,7 +13,8 @@
  *                         -> exit
  *                  MODE - change the blinking field (+1, hold for auto-repeat);
  *                         on seconds - reset to 00 and start the clock
- *                         right away (press it on the time signal)
+ *                         right away (press it on the time signal); from
+ *                         30 s on the minute goes up by one
  *   Keypad in setting mode:
  *                  0..9 - type the field: two digits set it and move on to
  *                         the next field ("1_" after the first digit);
@@ -60,7 +61,7 @@
    be off by up to ~2 % (~1700 s/day). RTCCAL only reaches about +-6 s/day,
    so the correction is done in software: every elapsed second adds COR to an
    accumulator, and each time it reaches one day (86400) the RTCC seconds are
-   moved by one. */
+   moved by one. Clock_Count() does it every tick, on any screen. */
 #define COR_MAX             1999                        // s/day, display "COR-1999"
 #define COR_REPEAT_TICKS    (600 / TICK_MS)             // hold before auto-repeat
 #define COR_FAST_TICKS      (3000 / TICK_MS)            // hold before steps of 10
@@ -153,6 +154,20 @@ static uint8_t WeekDay(uint8_t y, uint8_t m, uint8_t d)
         uint8_t w = (uint8_t)(yy + (yy >> 2) + t[m - 1] + d + 7);
         while (w >= 7) w -= 7;
         return w;
+}
+
+/* One minute on, with the carry into hour, day, month and year */
+static void AddMinute(RtcTime *t)
+{
+        if (++t->minute < 60) return;
+        t->minute = 0;
+        if (++t->hour < 24) return;
+        t->hour = 0;
+        if (++t->day <= DaysInMonth(t->month, t->year)) return;
+        t->day = 1;
+        if (++t->month <= 12) return;
+        t->month = 1;
+        if (++t->year > 99) t->year = 0;
 }
 
 static void ClampDay(RtcTime *t)
@@ -429,6 +444,24 @@ static void LeaveSetting(void)
         lastSec = -1;       // force a redraw
 }
 
+/* Seconds field: start the clock at `second` now. The RTCC kept running
+   while setting, so the hour, minute and date are the live ones unless the
+   user changed them. nextMinute: MODE on the time signal - from 30 s on it is
+   the next minute (pressed a little early), unless hour or minute was set. */
+static void StartAt(uint8_t second, bool nextMinute)
+{
+        RtcTime cur;
+
+        ReadTime(&cur);
+        if (nextMinute && !hourEdited && !minEdited && cur.second >= 30) AddMinute(&cur);
+        if (hourEdited) cur.hour   = edit.hour;
+        if (minEdited)  cur.minute = edit.minute;
+        cur.second = second;
+        WriteTime(&cur);
+        edit = cur;                     // the screen shows what was written
+        timeApplied = true;
+}
+
 /* Add +1 / -1 to a value in 0..n-1, wrapping around */
 static uint8_t Wrap(uint8_t val, int8_t by, uint8_t n)
 {
@@ -460,9 +493,7 @@ static void Step(int8_t dir)
                 break;
         case CLK_SET_SEC:
                 // Reset seconds and start counting from this moment
-                edit.second = 0;
-                WriteTime(&edit);
-                timeApplied = true;
+                StartAt(0, true);
                 break;
         case CLK_SET_YEAR:
                 edit.year = Wrap(edit.year, dir, 100);
@@ -499,9 +530,7 @@ static bool SetField(uint8_t v)
                 break;
         case CLK_SET_SEC:
                 if (v > 59) return false;
-                edit.second = v;
-                WriteTime(&edit);               // start the clock at hh:mm:ss now
-                timeApplied = true;
+                StartAt(v, false);              // start the clock at hh:mm:ss now
                 break;
         case CLK_SET_YEAR:
                 if (v > 99) return false;
@@ -577,6 +606,15 @@ void Clock_Init(void)
         corrLastSec = -1;
 }
 
+void Clock_Count(void)
+{
+        RtcTime t;
+
+        if (state != CLK_TIME) return;          // being set: LeaveSetting() restarts the count
+        if (Rtc_Read(&t) && CorrTick(&t))
+                lastSec = -1;                   // seconds moved: redraw the time screen
+}
+
 void Clock_Enter(void)
 {
         lastSec = -1;                   // redraw the time at the next tick
@@ -597,10 +635,6 @@ void Clock_Tick(uint8_t pressed, char key)
                         return;
                 }
                 if (!Rtc_Read(&now)) return;            // RTCC registers are updating
-                if (CorrTick(&now)) {
-                        Rtc_Read(&now);
-                        lastSec = -1;                   // seconds moved: redraw
-                }
                 // Redraw on every second change, blink the colon at 1 Hz
                 if ((int8_t)now.second != lastSec) {
                         lastSec = (int8_t)now.second;

@@ -56,7 +56,6 @@ static uint8_t  snoozeAlarm;            // 1..ALARM_COUNT
 static uint8_t  snoozesLeft;
 static uint16_t snoozeAt = NO_SNOOZE;   // minute of the day
 static uint8_t  chimeStep;              // 0 = quiet, else steps of the double beep
-static bool     toneOn, lightOn;
 
 /* ---------- settings ---------- */
 
@@ -104,26 +103,17 @@ void Alarm_Save(void)
 
 /* ---------- sound and light ---------- */
 
+/* Set every tick while ringing: a timer it cut off may have left the
+   buzzer or the light on (the state lives in beep.c / led.c) */
 static void Tone(bool on)
 {
-        if (on == toneOn) return;
-        if (on) Beep_Start();
-        else    Beep_Stop();
-        toneOn = on;
+        Beep_Tone(on);
 }
 
 static void Light(bool on)
 {
-#ifndef ICESIO_SIM_BASIC                // no I2C in MPLAB SIM
-        if (on == lightOn) return;
-        if (on) {
-                if (led_init()) led_set(31, 31, 31);
-        } else {
-                led_set(0, 0, 0);
-                led_shutdown();
-        }
-#endif
-        lightOn = on;
+        uint8_t level = on ? 31 : 0;
+        Led_Show(level, level, level);
 }
 
 /* ---------- ringing ---------- */
@@ -256,9 +246,4 @@ bool Alarm_Snoozed(void)
 bool Alarm_Ringing(void)
 {
         return ringing != 0;
-}
-
-bool Alarm_SoundOn(void)
-{
-        return toneOn;
 }

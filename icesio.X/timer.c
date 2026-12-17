@@ -57,8 +57,6 @@ static uint8_t  due;                    // bit n: reached zero, waits to ring
 static uint8_t  ringing;                // 1..TIMER_COUNT, 0 = quiet
 static uint8_t  ringTicks, secondTick;
 static uint8_t  previewTicks, previewSound, previewColor;
-static bool     toneOn;
-static uint8_t  lightRgb;
 
 /* ---------- settings ---------- */
 
@@ -157,9 +155,9 @@ static bool CountDown(uint8_t *t)
         return !(t[0] | t[1] | t[2]);
 }
 
-void Timer_Count(bool newSecond)
+/* One RTCC second for every running timer */
+static void CountSecond(void)
 {
-        if (!newSecond) return;
         for (uint8_t n = 0; n < TIMER_COUNT; n++) {
                 uint8_t bit = (uint8_t)(1u << n);
                 if (!(run & bit)) continue;
@@ -180,30 +178,24 @@ void Timer_Count(bool newSecond)
         }
 }
 
+void Timer_Count(uint8_t seconds)
+{
+        for (; seconds; seconds--) CountSecond();
+}
+
 /* ---------- sound and light ---------- */
 
+/* Buzzer and light are shared with the alarm: their state lives in
+   beep.c / led.c, these only say what the timer wants on this tick */
 static void Tone(bool on)
 {
-        if (on == toneOn) return;
-        if (on) Beep_Start();
-        else    Beep_Stop();
-        toneOn = on;
+        Beep_Tone(on);
 }
 
 static void Light(uint8_t color)
 {
         uint8_t rgb = colorRgb[color];
-        if (rgb == lightRgb) return;
-#ifndef ICESIO_SIM_BASIC                // no I2C in MPLAB SIM
-        if (rgb) {
-                if (!lightRgb) led_init();
-                led_set((rgb & 4) ? LED_LEVEL : 0, (rgb & 2) ? LED_LEVEL : 0, (rgb & 1) ? LED_LEVEL : 0);
-        } else {
-                led_set(0, 0, 0);
-                led_shutdown();
-        }
-#endif
-        lightRgb = rgb;
+        Led_Show((rgb & 4) ? LED_LEVEL : 0, (rgb & 2) ? LED_LEVEL : 0, (rgb & 1) ? LED_LEVEL : 0);
 }
 
 /* The tick of a second: rhythm and colour (on in the first half) */
@@ -282,9 +274,4 @@ bool Timer_Tick(uint8_t pressed, char key)
 uint8_t Timer_Ringing(void)
 {
         return ringing;
-}
-
-bool Timer_SoundOn(void)
-{
-        return toneOn;
 }

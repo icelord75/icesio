@@ -52,6 +52,5 @@ bool Alarm_Tick(uint8_t pressed, char key);
 bool Alarm_AnyOn(void);                 // ALM sign
 bool Alarm_Snoozed(void);               // ALM sign blinks
 bool Alarm_Ringing(void);
-bool Alarm_SoundOn(void);               // a tone is playing: no full Sleep
 
 #endif  /* ALARM_H */

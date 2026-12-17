@@ -15,9 +15,10 @@
 /* Ticks since the RTCC second last changed, 0..9 (held at 9 if the tick runs fast) */
 extern uint8_t secondTicks;
 
-/* Call once per TICK_MS before the screens: reads the RTCC and runs the
-   stopwatch. Returns true on the tick where the RTCC second changed. */
-bool Stopwatch_Count(void);
+/* Call once per TICK_MS before the screens, after Clock_Count(): reads the
+   RTCC and runs the stopwatch. Returns the seconds to count on this tick:
+   usually 0 or 1; 2 or 0 where the rate correction moved the RTCC seconds. */
+uint8_t Stopwatch_Count(void);
 
 /* Screen (a row of modes[]) */
 void Stopwatch_Enter(void);

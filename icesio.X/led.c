@@ -55,3 +55,29 @@ void led_set(uint8_t R, uint8_t G, uint8_t B) {
         NCP5623C_Write(NCP5623C_PWM1 | B);
         return;
 }
+
+#ifndef ICESIO_SIM_BASIC                // no I2C in MPLAB SIM
+/* What the driver shows now. All zero: shut down (the state after
+   Backlight_Init() at power-up). */
+static uint8_t shownR, shownG, shownB;
+#endif
+
+void Led_Show(uint8_t R, uint8_t G, uint8_t B)
+{
+#ifndef ICESIO_SIM_BASIC
+        if (R == shownR && G == shownG && B == shownB) return;
+        if (R | G | B) {
+                // From dark: wake the driver. No answer: stay dark, try again next call
+                if (!(shownR | shownG | shownB) && !led_init()) return;
+                led_set(R, G, B);
+        } else {
+                led_set(0, 0, 0);
+                led_shutdown();
+        }
+        shownR = R;
+        shownG = G;
+        shownB = B;
+#else
+        (void)R; (void)G; (void)B;
+#endif
+}

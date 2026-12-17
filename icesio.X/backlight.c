@@ -34,16 +34,13 @@ void Backlight_Init(void)
 void Backlight_Tick(bool active)
 {
         if (active) {
-                if (!lit && led_init()) {
-                        led_set(BACKLIGHT_R, BACKLIGHT_G, BACKLIGHT_B);
-                        lit = true;
-                }
+                Led_Show(BACKLIGHT_R, BACKLIGHT_G, BACKLIGHT_B);
+                lit = true;
                 ticksLeft = BACKLIGHT_TICKS;
                 return;
         }
         if (lit && --ticksLeft == 0) {
-                led_set(0, 0, 0);
-                led_shutdown();
+                Led_Show(0, 0, 0);
                 lit = false;
         }
 }

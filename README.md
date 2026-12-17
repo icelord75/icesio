@@ -68,6 +68,8 @@ All peripherals share one I²C bus. A 19200 bps TTL UART is available for debugg
 
 MPLAB X project in [`icesio.X/`](icesio.X), written in C for **MPLAB XC8**. Peripheral setup is generated
 by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_generated_files)).
+After regenerating with MCC, add back `I2C1_Reset()` at the end of `mcc_generated_files/i2c1.c`
+(it is not generated; `i2c.c` needs it, so the build fails without it).
 
 | Module                                   | What it does                                                        |
 |------------------------------------------|---------------------------------------------------------------------|
@@ -87,9 +89,9 @@ by MPLAB Code Configurator (`icesio.mc3`, [`mcc_generated_files/`](icesio.X/mcc_
 | [`beep.c`](icesio.X/beep.c)              | buzzer: ~4 kHz hardware PWM, key click                              |
 | [`keypad.c`](icesio.X/keypad.c)          | 4×4 keypad matrix scan with debouncing                              |
 | [`lcd.c`](icesio.X/lcd.c)                | 7-segment font and table-driven LCD segment mapping                 |
-| [`led.c`](icesio.X/led.c)                | NCP5623C RGB LED driver                                             |
+| [`led.c`](icesio.X/led.c)                | NCP5623C RGB LED driver; `Led_Show()` keeps the one light state     |
 | [`backlight.c`](icesio.X/backlight.c)    | backlight: on with any key, off 3 s after the last one              |
-| [`i2c.c`](icesio.X/i2c.c)                | blocking I²C writes with a timeout, so a missing chip cannot hang the watch |
+| [`i2c.c`](icesio.X/i2c.c)                | blocking I²C writes with a timeout, so a missing chip cannot hang the watch; a dead bus is reset and tried again after a minute |
 | [`bme280.c`](icesio.X/bme280.c)          | BME280 temperature / humidity / pressure                            |
 | [`mma8451.c`](icesio.X/mma8451.c)        | MMA8451 accelerometer (based on [yangosoft/pic_mma8451](https://github.com/yangosoft/pic_mma8451)) |
 | [`compass.c`](icesio.X/compass.c)        | HMC5883L compass (disabled for now)                                 |

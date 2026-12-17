@@ -560,5 +560,97 @@ class ModelTests(unittest.TestCase):
         self.assertFalse(self.state["alarm"]["ringing"])
         self.assertTrue(self.state["timer"]["ringing"])
 
+    # ---------- fixes in pic16-0.9.1 ----------
+
+    def restart_with_correction(self, cor):
+        """Restart with the rate correction `cor` s/day in the EEPROM"""
+        self.stop(self.process)
+        image = bytearray(self.eeprom.read_bytes()) if self.eeprom.exists() else bytearray([0xFF] * 256)
+        image[0:3] = bytes([0xC5, cor & 0xFF, (cor >> 8) & 0xFF])
+        self.eeprom.write_bytes(bytes(image))
+        self.start()
+
+    def test_seconds_reset_takes_the_live_time(self):
+        # MODE on the seconds field: 00 of the current minute, of the next one
+        # from 30 s on (pressed just before the time signal); the hour and
+        # minute are not the ones seen when the setting began
+        for wait, expected in ((25, "12:35:00"), (55, "12:36:00")):
+            with self.subTest(wait=wait):
+                self.set_time(12, 34, 40)
+                self.tap("PRGM")
+                self.type_keys("==")                    # hour -> minute -> seconds
+                self.run_ticks(wait * 10)               # the RTCC runs on
+                self.tap("MODE")
+                self.assertTrue(self.state["rtcc"].endswith(expected), self.state["rtcc"])
+                self.tap(".")
+        self.set_time(12, 34, 40)
+        self.tap("PRGM")
+        self.type_keys("=")
+        self.type_keys("50")                            # minute typed: no rounding
+        self.run_ticks(400)
+        self.tap("MODE")
+        self.assertTrue(self.state["rtcc"].endswith("12:50:00"), self.state["rtcc"])
+
+    def test_correction_runs_on_every_screen(self):
+        self.restart_with_correction(864)               # the watch is slow: +1 s every 99 s
+        self.to_stopwatch()                             # a screen that never returns by itself
+        before = datetime.fromisoformat(self.state["rtcc"])
+        self.run_ticks(10000)                           # 1000 s
+        gained = (datetime.fromisoformat(self.state["rtcc"]) - before).total_seconds() - 1000
+        self.assertIn(gained, (9, 10, 11))
+
+    def test_stopwatch_follows_the_corrected_clock(self):
+        for cor in (864, -864):
+            with self.subTest(cor=cor):
+                self.restart_with_correction(cor)
+                self.to_stopwatch()
+                before = datetime.fromisoformat(self.state["rtcc"])
+                self.tap("=")
+                self.run_ticks(10000)
+                self.tap("=")
+                clock = (datetime.fromisoformat(self.state["rtcc"]) - before).total_seconds()
+                # corrected: a second every 99 s (slow) or 101 s (fast), whole seconds read
+                self.assertIn(abs(clock - 1000), range(8, 13))
+                self.assertAlmostEqual(self.stopwatch_reading() / 10, clock, delta=1.5)
+
+    def test_alarm_over_a_ringing_timer_owns_the_light(self):
+        # Alarm with SOUnd only: no light while it rings, whatever the timer
+        # it cut off was showing at that moment (the phase depends on the tick)
+        for real in (93, 100, 108):
+            for length in (3, 5, 7):
+                with self.subTest(tick_ms=real, timer_s=length):
+                    self.eeprom.unlink(missing_ok=True)
+                    self.start(tick_real_ms=real)
+                    self.set_alarm(1, 7, 0)
+                    self.set_time(6, 59, 50)
+                    self.to_timer()
+                    self.set_timer(1, f"0000{length:02}")       # red
+                    self.tap("=")
+                    self.assertTrue(self.wait_ring(20))
+                    lit = False
+                    for _ in range(20):
+                        self.tick(1)
+                        lit = lit or self.lit()
+                    self.assertFalse(lit)
+
+    def test_dead_i2c_bus_is_tried_again_after_a_minute(self):
+        self.start(i2c_fault="stuck")
+        self.to_timer()
+        self.tap("PRGM")
+        self.type_keys("=====")                         # -> colour
+        self.tap("1")                                   # red preview: the transfer never ends
+        self.assertFalse(self.state["i2c"]["ok"])
+        self.tap(".")
+        self.run_ticks(700)
+        self.assertTrue(self.state["i2c"]["ok"])        # driver reset, the next use tries again
+        writes = self.state["i2c"]["writes"]
+        self.tap("PRGM")
+        self.type_keys("=====")
+        self.tap("2")
+        self.assertGreater(self.state["i2c"]["writes"], writes)
+        self.assertFalse(self.state["i2c"]["ok"])       # still stuck, but the watch goes on
+        self.tap(".")
+        self.tick(10)
+
 if __name__ == "__main__":
     unittest.main()
