@@ -5,221 +5,49 @@
 #include "mma8451.h"
 #include "debug.h"
 
-//Include your MCC generated files for i2c
-#include "mcc_generated_files/mcc.h"
+#include "i2c.h"
 
-uint8_t readRegister8(uint8_t registerAddr) {
-
-
-
-    I2C1_MESSAGE_STATUS status = I2C1_MESSAGE_PENDING;
-    I2C1_MasterWrite(&registerAddr, 1, MMA8451_DEFAULT_ADDRESS, &status);
-    while (status == I2C1_MESSAGE_PENDING);
-
-    if (status == I2C1_MESSAGE_COMPLETE) {
-        //OK
-    }
-
-
-
-    uint8_t data;
-    status = I2C1_MESSAGE_PENDING;
-
-
-    I2C1_MasterRead(&data, 1, MMA8451_DEFAULT_ADDRESS, &status);
-
-    while (status == I2C1_MESSAGE_PENDING);
-
-    if (status == I2C1_MESSAGE_COMPLETE) {
-        //OK
-    }
-
-    return data;
+static bool WriteReg(uint8_t reg, uint8_t value)
+{
+    uint8_t data[] = {reg, value};
+    return I2C_Write(MMA8451_DEFAULT_ADDRESS, data, sizeof(data));
 }
 
+bool MMAInit(uint8_t wakeupTreshold)
+{
+    uint8_t value;
+    if (!I2C_ReadReg(MMA8451_DEFAULT_ADDRESS, MMA8451_REG_WHOAMI, &value, 1)
+        || value != 0x1a) return false;
 
-void writeRegister8(uint8_t addr, uint8_t value) {
-    I2C1_MESSAGE_STATUS status = I2C1_MESSAGE_PENDING;
-
-    uint8_t data[2];
-    data[0] = addr;
-    data[1] = value;
-
-    I2C1_MasterWrite(data, 2, MMA8451_DEFAULT_ADDRESS, &status);
-    while (status == I2C1_MESSAGE_PENDING);
-
-    if (status == I2C1_MESSAGE_COMPLETE) {
-       //OK
-    }
-}
-
-
-bool MMAInit(uint8_t wakeupTreshold) {
-    
-    uint16_t timeout = 0x00FF;
-    if (true == I2C1_MasterQueueIsFull() )
-    {
-        return false;
-    }
-    I2C1_MESSAGE_STATUS status = I2C1_MESSAGE_PENDING;
-    I2C1_TRANSACTION_REQUEST_BLOCK readTRB[2];
-    uint8_t writeBuffer[3];
-    writeBuffer[0] = 0x0D;
-    I2C1_MasterWriteTRBBuild(&readTRB[0],
-            writeBuffer,
-            1,
-            0x1C);
-
-    uint8_t pData;
-    I2C1_MasterReadTRBBuild(&readTRB[1],
-            &pData,
-            1,
-            0x1C);
-
-    while (status != I2C1_MESSAGE_FAIL) {
-        // now send the transactions
-        I2C1_MasterTRBInsert(2, readTRB, &status);
-
-        // wait for the message to be sent or status has changed.
-        while (status == I2C1_MESSAGE_PENDING) {
-            timeout--;
-            if(0 == timeout)
-            {
-                return false;
-            }
-        };
-
-        if (status == I2C1_MESSAGE_COMPLETE) {
-            if (pData != 0x1a) {
-                return false;
-            }
-            break;
-        }
-    }
-
-    if (status != I2C1_MESSAGE_COMPLETE)
-    {
-        return false;
-    }
-    
     DBG_PRINT("MMA reset\r\n");
-
-    writeRegister8(MMA8451_REG_CTRL_REG2, 0x40); // reset
-
-    while (readRegister8(MMA8451_REG_CTRL_REG2) & 0x40);
-
-    // enable 4G range
-    writeRegister8(MMA8451_REG_XYZ_DATA_CFG, MMA8451_RANGE_2_G);
-
-    // auto sleep high resolution 100Hz
-    writeRegister8(MMA8451_REG_CTRL_REG2, 0x4 | 0x02);
-
-
-    writeRegister8(MMA8451_REG_MOTION_CFG, 0x58); //ELE=0, OAE=1, Z=0, YX=1
-    //writeRegister8(MMA8451_REG_THRESHOLD, 0x80| 0x30); //Threshold a 3g. 3g/0.063g/contador = 48 ; DDCNTM=1
-    writeRegister8(MMA8451_REG_THRESHOLD, 0x80 | wakeupTreshold ); //Threshold a 3g. 3g/0.063g/contador = 48 ; DDCNTM=1
-
-    //motion wake up
-    writeRegister8(MMA8451_REG_CTRL_REG3, 0x08);
-
-    //Setup time sleep
-    writeRegister8(MMA8451_REG_ASLP_COUNT, 10); //320ms * 10 a 100Hz
-
-    // motion interrupt
-    writeRegister8(MMA8451_REG_CTRL_REG4, 0x04);
-    writeRegister8(MMA8451_REG_CTRL_REG5, 0x00); //1 a int1 y 0 a int2
-
-    // Turn on orientation config
-    writeRegister8(MMA8451_REG_PL_CFG, 0x40);
-
-    // Activate at max rate, low noise mode
-    //writeRegister8(MMA8451_REG_CTRL_REG1, 0xC4 | 0x01);
-    writeRegister8(MMA8451_REG_CTRL_REG1, 0xC4 | 0x01);
-
-
-    return true;
-}
-uint8_t readRegister2(uint8_t address) {
-    I2C1_MESSAGE_STATUS status = I2C1_MESSAGE_PENDING;
-    I2C1_TRANSACTION_REQUEST_BLOCK readTRB[2];
-    uint8_t writeBuffer[3];
-    writeBuffer[0] = address;
-    I2C1_MasterWriteTRBBuild(&readTRB[0],
-            writeBuffer,
-            1,
-            0x1C);
-
-    uint8_t pData;
-    I2C1_MasterReadTRBBuild(&readTRB[1],
-            &pData,
-            1,
-            0x1C);
-
-    while (status != I2C1_MESSAGE_FAIL) {
-        // now send the transactions
-        I2C1_MasterTRBInsert(2, readTRB, &status);
-
-        // wait for the message to be sent or status has changed.
-        while (status == I2C1_MESSAGE_PENDING) {
-        };
-
-        if (status == I2C1_MESSAGE_COMPLETE) {
-            return pData;
-
-        }
+    if (!WriteReg(MMA8451_REG_CTRL_REG2, 0x40)) return false;
+    // A responsive device can still leave its reset bit set indefinitely.
+    for (uint8_t tries = 32; ; tries--) {
+        if (!tries || !I2C_ReadReg(MMA8451_DEFAULT_ADDRESS, MMA8451_REG_CTRL_REG2, &value, 1))
+            return false;
+        if (!(value & 0x40)) break;
     }
-    return 0xFF;
+
+    return WriteReg(MMA8451_REG_XYZ_DATA_CFG, MMA8451_RANGE_2_G)
+        && WriteReg(MMA8451_REG_CTRL_REG2, 0x06)
+        && WriteReg(MMA8451_REG_MOTION_CFG, 0x58)
+        && WriteReg(MMA8451_REG_THRESHOLD, 0x80 | wakeupTreshold)
+        && WriteReg(MMA8451_REG_CTRL_REG3, 0x08)  // motion wake-up
+        && WriteReg(MMA8451_REG_ASLP_COUNT, 10)
+        && WriteReg(MMA8451_REG_CTRL_REG4, 0x04)
+        && WriteReg(MMA8451_REG_CTRL_REG5, 0x00)
+        && WriteReg(MMA8451_REG_PL_CFG, 0x40)
+        && WriteReg(MMA8451_REG_CTRL_REG1, 0xC5); // active, low noise
 }
 
-void MMAGetAccel(int16_t *x, int16_t *y, int16_t *z) {
+void MMAGetAccel(int16_t *x, int16_t *y, int16_t *z)
+{
     uint8_t data[6];
-    I2C1_MESSAGE_STATUS status = I2C1_MESSAGE_PENDING;
-    uint8_t regOut = MMA8451_REG_OUT_X_MSB;
-
-
-
-    I2C1_TRANSACTION_REQUEST_BLOCK readTRB[2];
-    uint8_t writeBuffer[3];
-    writeBuffer[0] = MMA8451_REG_OUT_X_MSB;
-    I2C1_MasterWriteTRBBuild(&readTRB[0],
-            writeBuffer,
-            1,
-            0x1C);
-
-
-    I2C1_MasterReadTRBBuild(&readTRB[1],
-            data,
-            6,
-            0x1C);
-
-    while (status != I2C1_MESSAGE_FAIL) {
-        // now send the transactions
-        I2C1_MasterTRBInsert(2, readTRB, &status);
-
-        // wait for the message to be sent or status has changed.
-        while (status == I2C1_MESSAGE_PENDING) {
-        };
-
-        if (status == I2C1_MESSAGE_COMPLETE) {
-            //OK
-    
-
-            *x = data[0];
-            *x <<= 8;
-            *x |= data[1];
-            *x >>= 2;
-            *y = data[2];
-            *y <<= 8;
-            *y |= data[3];
-            *y >>= 2;
-            *z = data[4];
-            *z <<= 8;
-            *z |= data[5];
-            *z >>= 2;
-
-            break;
-        }
+    if (!I2C_ReadReg(MMA8451_DEFAULT_ADDRESS, MMA8451_REG_OUT_X_MSB, data, sizeof(data))) {
+        *x = *y = *z = 0;
+        return;
     }
-
-
+    *x = (int16_t)((uint16_t)data[0] << 8 | data[1]) >> 2;
+    *y = (int16_t)((uint16_t)data[2] << 8 | data[3]) >> 2;
+    *z = (int16_t)((uint16_t)data[4] << 8 | data[5]) >> 2;
 }

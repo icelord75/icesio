@@ -37,6 +37,8 @@
 
 uint8_t secondTicks;
 
+static uint8_t  offset;                     // phase carried across manual RTCC writes
+static bool     advanced;                   // already counted this RTCC second early
 static int8_t   lastSecond = -1;
 static uint8_t  owed;                       // RTCC moved back by the rate correction: seconds not to count
 static bool     running;
@@ -71,6 +73,16 @@ static void StepSecond(void)
         running = false;
 }
 
+void Stopwatch_ClockSet(uint8_t second)
+{
+        // Rtc_Write restarts the divider. Keep the fraction already elapsed
+        // and ignore the change in wall time, including a write of the same SS.
+        lastSecond = (int8_t)second;
+        offset = secondTicks;
+        advanced = false;
+        owed = 0;
+}
+
 uint8_t Stopwatch_Count(void)
 {
         RtcTime t;
@@ -92,9 +104,23 @@ uint8_t Stopwatch_Count(void)
                         }
                 }
                 lastSecond = (int8_t)t.second;
-                secondTicks = 0;
+                if (advanced) {
+                        if (steps) steps--;
+                        else owed++;
+                }
+                advanced = false;
+                secondTicks = offset;
+        } else if (advanced) {
+                // A fast tick can reach the next RTCC edge early. Wait there.
+                if (secondTicks + 1 < offset) secondTicks++;
         } else if (secondTicks < TICKS_PER_S - 1) {
                 secondTicks++;
+        } else if (offset) {
+                // The elapsed second ends before the next RTCC edge.
+                secondTicks = 0;
+                advanced = true;
+                if (owed) owed--;
+                else steps = 1;
         }
 
         if (running && steps) {

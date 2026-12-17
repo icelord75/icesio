@@ -12,7 +12,7 @@
  *   LED: ON Semiconductor NCP5623CMUTBG - Triple Output I2C Controlled RGB LED Driver
  *
  */
-#define __VERSION "pic16-0.9.1"
+#define __VERSION "pic16-0.9.2"
 
 #define POST_DELAY  100
 #define UDELAY 2000
@@ -129,7 +129,6 @@ void main(void)
 // POST Completed
 #ifndef ICESIO_SIM_BASIC
         // All done: red LED off, driver shut down until the backlight is needed
-        led_set(0,0,0);
         Backlight_Init();
 #endif
 

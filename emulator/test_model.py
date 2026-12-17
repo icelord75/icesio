@@ -10,6 +10,18 @@ import unittest
 from run import build
 
 
+class SensorTests(unittest.TestCase):
+    def test_sensor_transfers(self):
+        here = Path(__file__).resolve().parent
+        fw = here.parent / "icesio.X"
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "sensors"
+            subprocess.run(["gcc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-I", here, "-I", fw, here / "test_sensors.c", fw / "i2c.c",
+                            fw / "mma8451.c", fw / "bme280.c", "-o", binary], check=True)
+            subprocess.run([binary], check=True, timeout=3)
+
+
 class ModelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -633,6 +645,72 @@ class ModelTests(unittest.TestCase):
                         lit = lit or self.lit()
                     self.assertFalse(lit)
 
+    # ---------- fixes in pic16-0.9.2 ----------
+
+    def test_manual_time_does_not_advance_stopwatch(self):
+        for value in ("00", "20", "21", "23", "59"):
+            with self.subTest(seconds=value):
+                self.start()
+                self.set_time(12, 0, 16)
+                self.to_stopwatch()
+                self.tap("=")
+                for _ in range(3):
+                    self.tap("MODE")
+                self.tap("PRGM")
+                self.type_keys("==" + value + ".")
+                self.to_stopwatch()
+                self.tap("=")
+                self.assertEqual(self.stopwatch_reading(), 48)  # 12 taps at 4 ticks each
+
+    def test_clock_set_preserves_elapsed_phase_with_drift(self):
+        for ms in (93, 100, 108):
+            for correction in (-864, 0, 864):
+                with self.subTest(ms=ms, correction=correction):
+                    self.restart_with_correction(correction)
+                    self.stop(self.process)
+                    self.start(tick_real_ms=ms)
+                    self.to_stopwatch()
+                    self.tap("=")
+                    for _ in range(3):
+                        self.tap("MODE")
+                    self.set_time(23, 59, 50)
+                    self.to_stopwatch()
+                    self.run_ticks(10000)
+                    self.tap("=")
+                    # 14 taps and the two extra ticks in set_time, across midnight.
+                    expected = 10058 * ms / 100 * 86400 / (86400 - correction)
+                    tolerance = 2 if not correction else 12  # correction steps by 1 s
+                    self.assertAlmostEqual(self.stopwatch_reading(), expected, delta=tolerance)
+
+    def test_repeated_seconds_reset_during_countdown(self):
+        self.to_timer()
+        self.set_timer(1, "000030")
+        self.tap("=")
+        self.tap("MODE")
+        self.tap("MODE")
+        self.tap("PRGM")
+        self.type_keys("==" + "+" * 20 + ".")  # restart the RTCC every 400 ms
+        self.to_timer()
+        self.assertIn(self.timer_left(), (18, 19))  # 29 taps, 11.6 seconds
+
+    def test_interrupted_shutdown_retried_after_preview(self):
+        for fault in ("drop-off", "nack-off"):
+            with self.subTest(fault=fault):
+                self.start(i2c_fault=fault)
+                self.to_timer()
+                self.tap("PRGM")
+                self.type_keys("=====1")
+                self.assertTrue(self.lit())
+                self.tick(3)
+                self.assertTrue(self.lit())  # first attempt failed
+                self.tap(".")
+                self.run_ticks(620 if fault == "drop-off" else 20)
+                self.assertFalse(self.lit())
+                self.assertFalse(self.state["led"]["on"])
+                writes = self.state["i2c"]["writes"]
+                self.tick(50)
+                self.assertEqual(self.state["i2c"]["writes"], writes)
+
     def test_dead_i2c_bus_is_tried_again_after_a_minute(self):
         self.start(i2c_fault="stuck")
         self.to_timer()
@@ -641,16 +719,15 @@ class ModelTests(unittest.TestCase):
         self.tap("1")                                   # red preview: the transfer never ends
         self.assertFalse(self.state["i2c"]["ok"])
         self.tap(".")
-        self.run_ticks(700)
-        self.assertTrue(self.state["i2c"]["ok"])        # driver reset, the next use tries again
         writes = self.state["i2c"]["writes"]
-        self.tap("PRGM")
-        self.type_keys("=====")
-        self.tap("2")
-        self.assertGreater(self.state["i2c"]["writes"], writes)
-        self.assertFalse(self.state["i2c"]["ok"])       # still stuck, but the watch goes on
-        self.tap(".")
-        self.tick(10)
+        self.run_ticks(480)
+        self.assertEqual(self.state["i2c"]["writes"], writes)  # no busy retry
+        self.run_ticks(220)
+        # A pending shutdown is now retried automatically, even with no key press.
+        self.assertEqual(self.state["i2c"]["writes"], writes + 1)
+        self.assertFalse(self.state["i2c"]["ok"])  # still stuck, back in cooldown
+        self.run_ticks(600)
+        self.assertEqual(self.state["i2c"]["writes"], writes + 2)
 
 if __name__ == "__main__":
     unittest.main()

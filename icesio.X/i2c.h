@@ -15,6 +15,7 @@
 #include <stdint.h>
 
 bool I2C_Write(uint8_t address, uint8_t *data, uint8_t length);
+bool I2C_ReadReg(uint8_t address, uint8_t reg, uint8_t *data, uint8_t length);
 /* false after a timeout: the bus is not used until I2C_Count() resets it */
 bool I2C_BusOk(void);
 /* Once per TICK_MS with the RTCC seconds counted (Stopwatch_Count()):

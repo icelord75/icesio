@@ -7,7 +7,7 @@
 
 
 #include <xc.h>
-#include "mcc_generated_files/mcc.h"
+#include "i2c.h"
 #include "debug.h"
 
 //HMC5883L
@@ -19,10 +19,7 @@ bool HMC5883L_Write(uint8_t reg,uint8_t val)
     uint8_t buf[2];
     buf[0]=reg;
     buf[1]=val;
-    I2C1_MESSAGE_STATUS status = I2C1_MESSAGE_PENDING;
-    I2C1_MasterWrite( buf, 2, HMC5883L_ADDRESS, &status);
-    while (status == I2C1_MESSAGE_PENDING);
-    return status == I2C1_MESSAGE_COMPLETE;
+    return I2C_Write(HMC5883L_ADDRESS, buf, sizeof(buf));
 }
 
 bool HMC5883L_Init(){
@@ -33,11 +30,8 @@ bool HMC5883L_Init(){
 bool HMC5883L_Read()
 {
     uint8_t HMC5883L_DATA[6];
-    I2C1_MESSAGE_STATUS status = I2C1_MESSAGE_PENDING;
     if (!HMC5883L_Write(0x02,0x01)) return false;  // Single-measurement mode
-    I2C1_MasterRead(HMC5883L_DATA, 6, HMC5883L_ADDRESS, &status);
-    while (status == I2C1_MESSAGE_PENDING);
-    if (status != I2C1_MESSAGE_COMPLETE) return false;
+    if (!I2C_ReadReg(HMC5883L_ADDRESS, 0x03, HMC5883L_DATA, 6)) return false;
     // Register order is X, Z, Y (MSB first)
     X_axis=(int16_t)((uint16_t)HMC5883L_DATA[0] << 8 | HMC5883L_DATA[1]);
     Z_axis=(int16_t)((uint16_t)HMC5883L_DATA[2] << 8 | HMC5883L_DATA[3]);

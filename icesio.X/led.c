@@ -36,48 +36,56 @@ static bool NCP5623C_Write(uint8_t data)
         return I2C_Write(NCP5623C_ADDRESS, &data, 1);
 }
 
-bool led_init() {
-        if (!NCP5623C_Write(NCP5623C_SetCurrent | NCP5623C_MaxCurrent)) return false;
-        NCP5623C_Write(NCP5623C_PWM1);
-        NCP5623C_Write(NCP5623C_PWM2);
-        NCP5623C_Write(NCP5623C_PWM3);
-        return true;
-}
-
-void led_shutdown() {
-        NCP5623C_Write(NCP5623C_Shutdown);
-        return;
-}
-
-void led_set(uint8_t R, uint8_t G, uint8_t B) {
-        NCP5623C_Write(NCP5623C_PWM3 | R);
-        NCP5623C_Write(NCP5623C_PWM2 | G);
-        NCP5623C_Write(NCP5623C_PWM1 | B);
-        return;
-}
-
-#ifndef ICESIO_SIM_BASIC                // no I2C in MPLAB SIM
-/* What the driver shows now. All zero: shut down (the state after
-   Backlight_Init() at power-up). */
+#ifndef ICESIO_SIM_BASIC
 static uint8_t shownR, shownG, shownB;
+static bool valid, pendingOff;
 #endif
+
+bool led_set(uint8_t R, uint8_t G, uint8_t B)
+{
+        return NCP5623C_Write(NCP5623C_PWM3 | R)
+            && NCP5623C_Write(NCP5623C_PWM2 | G)
+            && NCP5623C_Write(NCP5623C_PWM1 | B);
+}
+
+bool led_init(void)
+{
+        return NCP5623C_Write(NCP5623C_SetCurrent | NCP5623C_MaxCurrent)
+            && led_set(0, 0, 0);
+}
 
 void Led_Show(uint8_t R, uint8_t G, uint8_t B)
 {
 #ifndef ICESIO_SIM_BASIC
-        if (R == shownR && G == shownG && B == shownB) return;
+        if (valid && R == shownR && G == shownG && B == shownB) return;
         if (R | G | B) {
-                // From dark: wake the driver. No answer: stay dark, try again next call
-                if (!(shownR | shownG | shownB) && !led_init()) return;
-                led_set(R, G, B);
+                pendingOff = false;  // a new signal supersedes a missed shutdown
+                bool wake = !valid || !(shownR | shownG | shownB);
+                valid = false;
+                if (wake && !led_init()) return;
+                if (!led_set(R, G, B)) return;
         } else {
-                led_set(0, 0, 0);
-                led_shutdown();
+                if (pendingOff) return;  // Led_Retry handles this even after the signal ends
+                if (!NCP5623C_Write(NCP5623C_Shutdown)) {
+                        valid = false;
+                        pendingOff = true;
+                        return;
+                }
         }
         shownR = R;
         shownG = G;
         shownB = B;
+        valid = true;
 #else
         (void)R; (void)G; (void)B;
+#endif
+}
+
+void Led_Retry(void)
+{
+#ifndef ICESIO_SIM_BASIC
+        if (!pendingOff || !I2C_BusOk()) return;
+        pendingOff = false;
+        Led_Show(0, 0, 0);
 #endif
 }

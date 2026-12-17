@@ -12,7 +12,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Ticks since the RTCC second last changed, 0..9 (held at 9 if the tick runs fast) */
+/* Full RTCC writes restart its fractional second. Preserve elapsed time. */
+void Stopwatch_ClockSet(uint8_t second);
+
+/* Phase of the shared elapsed second, 0..9 */
 extern uint8_t secondTicks;
 
 /* Call once per TICK_MS before the screens, after Clock_Count(): reads the

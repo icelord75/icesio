@@ -5,39 +5,23 @@
  * Created on May 4, 2019, 7:59 PM
  */
 
+#include <xc.h>
 #include "mcc_generated_files/mcc.h"
-#include "xc.h"
-#include <string.h>
+#include "i2c.h"
 #include "bme280.h"
 #include "debug.h"
 
 #define ADR_I2C_BME280 0x76
 
-I2C1_MESSAGE_STATUS BMERead(uint8_t adr, uint16_t cnt, uint8_t *buffer) {
-    I2C1_MESSAGE_STATUS volatile i2cStatus = I2C1_MESSAGE_PENDING;
-    I2C1_TRANSACTION_REQUEST_BLOCK readTRB[2];
-    I2C1_MasterWriteTRBBuild(&readTRB[0], &adr, 1, ADR_I2C_BME280);
-    I2C1_MasterReadTRBBuild(&readTRB[1], buffer, cnt, ADR_I2C_BME280);
-    I2C1_MasterTRBInsert(2, readTRB, (I2C1_MESSAGE_STATUS *)&i2cStatus);
-    // Wait while pending only: a NACK/fail must not hang here forever
-    while(i2cStatus == I2C1_MESSAGE_PENDING);
-    return i2cStatus;
+static bool BMERead(uint8_t reg, uint8_t length, uint8_t *data)
+{
+    return I2C_ReadReg(ADR_I2C_BME280, reg, data, length);
 }
 
-static uint8_t writeBuffer[10];
-
-I2C1_MESSAGE_STATUS BMEWrite(uint8_t adr, uint16_t cnt, uint8_t *buffer) {
-    I2C1_MESSAGE_STATUS volatile i2cStatus = I2C1_MESSAGE_FAIL;
-    if (cnt < sizeof(writeBuffer) - 1) {
-        // first 1 byte of buffer is register address
-        writeBuffer[0] = adr;
-        memcpy(writeBuffer + 1, buffer, cnt);
-        i2cStatus = I2C1_MESSAGE_PENDING;
-        // Send register address + data from writeBuffer (was &adr: sent stack garbage)
-        I2C1_MasterWrite(writeBuffer, cnt + 1, ADR_I2C_BME280, (I2C1_MESSAGE_STATUS *)&i2cStatus);
-        while(i2cStatus == I2C1_MESSAGE_PENDING);
-    }
-    return i2cStatus;       
+static bool BMEWrite(uint8_t reg, uint8_t value)
+{
+    uint8_t data[] = {reg, value};
+    return I2C_Write(ADR_I2C_BME280, data, sizeof(data));
 }
 
 typedef uint32_t BME280_U32_t;
@@ -109,30 +93,26 @@ void BME280_Init(void) {
     
 #ifdef DEBUG
     uint8_t bme_id;
-    BMERead(ID_ADR, 1, &bme_id);
+    if (!BMERead(ID_ADR, 1, &bme_id)) return;
     DBG_PRINT("BME id "); DBG_HEX(bme_id); DBG_PRINT("\r\n");   // 60 expected
 #endif
 
-    uint8_t temp = RESET_VAL;
-    BMEWrite(RESET_ADR, 1, &temp);
+    if (!BMEWrite(RESET_ADR, RESET_VAL)) return;
     __delay_us(2000);
     
-    BMERead(COMP_BLK1_ADR, COMP_BLK1_LEN, (uint8_t *)&blk1);
-    BMERead(COMP_BLK2_ADR, COMP_BLK2_LEN, (uint8_t *)&blk2);
+    if (!BMERead(COMP_BLK1_ADR, COMP_BLK1_LEN, (uint8_t *)&blk1)) return;
+    if (!BMERead(COMP_BLK2_ADR, COMP_BLK2_LEN, (uint8_t *)&blk2)) return;
 
     uint8_t rawData[4];
-    BMERead(COMP_BLK3_ADR, sizeof(rawData), rawData);
+    if (!BMERead(COMP_BLK3_ADR, sizeof(rawData), rawData)) return;
     // now fix up blk3, someone went too far to save a byte
     blk3.dig_H4 = ((uint16_t)rawData[0] << 4) + (rawData[1] & 0x0F); 
     blk3.dig_H5 = ((uint16_t)rawData[2] << 4) + (rawData[1] >> 4); 
     blk3.dig_H6 = rawData[3];
     
-    temp = CONFIG_VAL;
-    BMEWrite(CONFIG_ADR, 1, &temp);
-    temp = CTRL_HUM_VAL;
-    BMEWrite(CTRL_HUM_ADR, 1, &temp);
-    temp = CTRL_MEAS_VAL;
-    BMEWrite(CTRL_MEAS_ADR, 1, &temp);
+    if (!BMEWrite(CONFIG_ADR, CONFIG_VAL)) return;
+    if (!BMEWrite(CTRL_HUM_ADR, CTRL_HUM_VAL)) return;
+    BMEWrite(CTRL_MEAS_ADR, CTRL_MEAS_VAL);
 }
 
 BME280_S32_t t_fine;
@@ -187,41 +167,23 @@ BME280_U32_t bme280_compensate_H_int32(BME280_S32_t adc_H) {
 }
 
 void BME280_UpdateValues(void) {
-//    uint8_t     dataRaw[DATA_BLK_LEN];
-    uint8_t     temp;
-    uint16_t    cnt;
-    uint8_t     status;
-    uint32_t    pressureRaw;
-    uint32_t    temperatureRaw;
-    uint32_t    humidityRaw;
+    uint8_t status;
+    if (!BMEWrite(CTRL_HUM_ADR, CTRL_HUM_VAL)) return;
+    if (!BMEWrite(CTRL_MEAS_ADR, CTRL_MEAS_VAL)) return;
+    for (uint8_t tries = 0; tries < 20; tries++) {
+        if (!BMERead(STATUS_ADR, 1, &status)) return;
+        if (status & 0x09) continue;
+        if (!BMERead(DATA_BLK_ADR, DATA_BLK_LEN, dataRaw)) return;
 
-    cnt = 0;
-    temp = CTRL_HUM_VAL;
-    BMEWrite(CTRL_HUM_ADR, 1, &temp);
-    temp = CTRL_MEAS_VAL;
-    BMEWrite(CTRL_MEAS_ADR, 1, &temp);
-
-//    __delay_us(9000);
-
-    I2C1_MESSAGE_STATUS volatile i2cStatus;
-    
-    do {
-  //      __delay_us(1000);
-        if ((i2cStatus = BMERead(STATUS_ADR, 1, &status)) != I2C1_MESSAGE_COMPLETE) break;
-        ++cnt;
-    } while((status & 0x09) != 0 && cnt < 20);
-    
-    // Read data only if the bus is OK and the measurement has finished
-    if (i2cStatus == I2C1_MESSAGE_COMPLETE && (status & 0x09) == 0) {
-        BMERead(DATA_BLK_ADR, DATA_BLK_LEN, dataRaw);
- 
+        uint32_t pressureRaw, temperatureRaw, humidityRaw;
         pressureRaw = ((uint32_t)dataRaw[0] << 12) +  ((uint32_t)dataRaw[1] << 4) + ((uint32_t)dataRaw[2] >> 4);
         temperatureRaw = ((uint32_t)dataRaw[3] << 12) +  ((uint32_t)dataRaw[4] << 4) + ((uint32_t)dataRaw[5] >> 4);
         humidityRaw = ((uint32_t)dataRaw[6] << 8) + dataRaw[7];
        
         temperature = BME280_compensate_T_int32(temperatureRaw);
         pressure = BME280_compensate_P_int64(pressureRaw);
-        humidity = bme280_compensate_H_int32(humidityRaw);        
+        humidity = bme280_compensate_H_int32(humidityRaw);
+        return;
 
     }
 }

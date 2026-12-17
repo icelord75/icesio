@@ -17,6 +17,21 @@ typedef enum {
 } I2C1_MESSAGE_STATUS;
 void I2C1_MasterWrite(uint8_t *data, uint8_t length, uint16_t address, I2C1_MESSAGE_STATUS *flag);
 
+#define __delay_us(us) ((void)(us))
+typedef struct {
+    uint8_t *data;
+    uint8_t length;
+    uint16_t address;
+} I2C1_TRANSACTION_REQUEST_BLOCK;
+
+static inline void I2C1_MasterWriteTRBBuild(I2C1_TRANSACTION_REQUEST_BLOCK *tr,
+                                           uint8_t *data, uint8_t length, uint16_t address)
+{
+    *tr = (I2C1_TRANSACTION_REQUEST_BLOCK){data, length, address};
+}
+#define I2C1_MasterReadTRBBuild I2C1_MasterWriteTRBBuild
+void I2C1_MasterTRBInsert(uint8_t count, I2C1_TRANSACTION_REQUEST_BLOCK *tr, I2C1_MESSAGE_STATUS *flag);
+
 extern struct port_h { uint8_t RH0, RH1; } PORTHbits;
 extern struct pullups_h { uint8_t WPUH0, WPUH1; } WPUHbits;
 extern struct lcd_control { uint8_t LCDEN; } LCDCONbits;

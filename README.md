@@ -10,8 +10,13 @@ with an accelerometer, a compass, an environmental sensor and a full RGB backlig
   <img src="back.png" alt="iCESIO board, bottom side" height="280">
 </p>
 
-> **Status:** work in progress. The hardware (rev. V2) is done; the firmware shows and sets the time,
-> beeps and talks to the sensors over I²C. Most of the watch features listed below are still to come.
+**Board V2** · [Firmware pic16-0.9.2](CHANGELOG.md) · [Emulator 0.5.2](emulator/CHANGELOG.md)
+
+The watch shows time and date, supports five alarms and an hourly chime, and runs a stopwatch
+and three countdown timers in the background. The calculator and sensor screens are still planned.
+The keypad mapping, sleep current and wake-up timing need verification on the board.
+
+[User manual (Russian)](docs/manual.md) · [Run the emulator](#browser-emulator) · [Known issues](#known-issues)
 
 ---
 
@@ -45,7 +50,7 @@ with an accelerometer, a compass, an environmental sensor and a full RGB backlig
 | Battery        | **CR2016**                                                        | CR2020 / CR2025 / CR2320 might fit            |
 
 The MCU runs at **Fosc = 1 MHz** (HFINTOSC, 250 000 instructions/s) and sleeps between 100 ms ticks.
-All peripherals share one I²C bus. A 19200 bps TTL UART is available for debugging.
+The sensors, external EEPROM and RGB driver share one I²C bus. A 19200 bps TTL UART is available for debugging.
 
 <p align="center">
   <a href="schematic.png"><img src="schematic.png" alt="iCESIO V2 schematic" width="800"></a>
@@ -74,10 +79,10 @@ After regenerating with MCC, add back `I2C1_Reset()` at the end of `mcc_generate
 | Module                                   | What it does                                                        |
 |------------------------------------------|---------------------------------------------------------------------|
 | [`main.c`](icesio.X/main.c)              | power-on self test over UART, main loop (100 ms tick)               |
-| [`app.c`](icesio.X/app.c)                | one main-loop tick: input, key click, backlight, current screen (shared with the emulator) |
+| [`app.c`](icesio.X/app.c)                | input, rate correction, background counters, signal priority and screen updates |
 | [`mode.c`](icesio.X/mode.c)              | screens switched with MODE, return to the time screen when idle     |
 | [`power.c`](icesio.X/power.c)            | CPU sleeps between ticks, woken by Timer0 on LFINTOSC               |
-| [`keytest.c`](icesio.X/keytest.c)        | keypad test screen (`DEBUG` builds and the emulator only)           |
+| [`keytest.c`](icesio.X/keytest.c)        | keypad test screen (`DEBUG` and `ICESIO_KEYTEST` builds)           |
 | [`alarm.c`](icesio.X/alarm.c)            | alarms, snooze, hourly signal; settings in the data EEPROM          |
 | [`alarmui.c`](icesio.X/alarmui.c)        | alarm screens: A1…A5, hourly signal, signal kind                    |
 | [`stopwatch.c`](icesio.X/stopwatch.c)    | stopwatch with split and lap; RTCC-second time base for the timers  |
@@ -90,8 +95,8 @@ After regenerating with MCC, add back `I2C1_Reset()` at the end of `mcc_generate
 | [`keypad.c`](icesio.X/keypad.c)          | 4×4 keypad matrix scan with debouncing                              |
 | [`lcd.c`](icesio.X/lcd.c)                | 7-segment font and table-driven LCD segment mapping                 |
 | [`led.c`](icesio.X/led.c)                | NCP5623C RGB LED driver; `Led_Show()` keeps the one light state     |
-| [`backlight.c`](icesio.X/backlight.c)    | backlight: on with any key, off 3 s after the last one              |
-| [`i2c.c`](icesio.X/i2c.c)                | blocking I²C writes with a timeout, so a missing chip cannot hang the watch; a dead bus is reset and tried again after a minute |
+| [`backlight.c`](icesio.X/backlight.c)    | optional key lighting, disabled by default, with a 3 s timeout              |
+| [`i2c.c`](icesio.X/i2c.c)                | bounded sensor reads and writes, transfer abort and 60 s cooldown after a timeout |
 | [`bme280.c`](icesio.X/bme280.c)          | BME280 temperature / humidity / pressure                            |
 | [`mma8451.c`](icesio.X/mma8451.c)        | MMA8451 accelerometer (based on [yangosoft/pic_mma8451](https://github.com/yangosoft/pic_mma8451)) |
 | [`compass.c`](icesio.X/compass.c)        | HMC5883L compass (disabled for now)                                 |
@@ -110,14 +115,17 @@ After regenerating with MCC, add back `I2C1_Reset()` at the end of `mcc_generate
 - [x] Screens switched with MODE (time, alarm, stopwatch, timer), back to the time after 2 min idle on the alarm screens
 - [x] 5 alarms with days (every day, Mon–Fri, Sat–Sun or one weekday), snooze 5 min × 3, sound / sound and
   light / light only; hourly signal with a configurable window of hours
-- [x] CPU asleep between 100 ms ticks (Timer0 on LFINTOSC wakes it; LCD and RTCC keep running)
+- [x] Sleep between 100 ms ticks, Idle while the buzzer sounds. Timer0 wakes the CPU and the LCD and RTCC keep running
 - [x] 4×4 keypad driver (test mode shows the pressed key)
-- [x] RGB LED, BME280, MMA8451 and HMC5883L drivers
+- [x] BME280 and MMA8451 initialisation at startup, with readings over UART in `DEBUG` builds. HMC5883L support is disabled by default
 - [x] Stopwatch to 1/10 s with split and lap, up to 99:59:59.9; seconds from the RTCC, so it does not
   drift with the LFINTOSC tick
 - [x] 3 countdown timers up to 23:59:59, running in the background, each with repeat, its own rhythm
   (4 kinds or silent) and backlight colour (7 or none)
 - [ ] Calculator, sensors… — see the [roadmap](#roadmap)
+
+The PIC’s internal data EEPROM stores display preferences, rate correction, alarms and timer settings.
+The external 24CW1280 is unused.
 
 ### Using the watch
 
@@ -135,7 +143,7 @@ date:   D D - M M - Y Y               shown while setting the date
 | Any screen  | **MODE** | next screen: time → alarm → stopwatch → timer → time (not while setting) |
 | Setting     | **PRGM** | next field: hour → minute → second → 24H / 12H → year → month → day → rate correction → upper digits → language → done |
 | Setting     | **MODE** | +1 to the blinking field; hold to scroll                               |
-| Seconds     | **MODE** | reset to `00` and start the clock right away — press it on the time signal |
+| Seconds     | **MODE** | reset to `00` immediately. At 30–59 s the minute advances unless you edited the hour or minute |
 | Setting     | **0…9**  | type the field: two digits set it and jump to the next field (`1_` after the first digit) |
 | Setting     | **=**    | same as PRGM; a single typed digit counts as `0x`                      |
 | Setting     | **+ / −** | +1 / −1 to the field (on seconds: reset to `00`)                      |
@@ -158,7 +166,7 @@ signal:  S O U n d           A L      SOUnd / bOtH / LIGHt
 | Alarm    | **.**      | on / off (on AL: next signal kind)                                      |
 | Alarm    | **PRGM, =** | set: alarm hour → minute → days; hourly window from → to. A set alarm is switched on |
 | Setting  | **0…9**, **+ / −**, **MODE**, **.** | as for the time; on the days field **1…7** picks one weekday |
-| Ringing  | any key    | snooze: rings again in 5 min (3 times; also when nobody answers in 20 s) |
+| Ringing  | any keypad key | snooze: rings again in 5 min (3 times; also when nobody answers in 20 s) |
 | Ringing  | **MODE / PRGM** | stop                                                               |
 
 On the time screen **ALM** shows that an alarm is on (it blinks while snoozed) and **SIG** that the hourly
@@ -196,7 +204,7 @@ Keypad (from the goodwatch firmware for the same module, matches the CA-53W):
 | **K3** | 1  | 2  | 3  | −  |
 | **K2** | 0  | .  | =  | +  |
 
-The keypad test screen (`DEBUG` builds and the emulator; the last screen before the time) shows the last pressed key as `KEY    7`, to check
+The keypad test screen (enabled in the C model and `DEBUG` builds, just before the time screen) shows the last pressed key as `KEY    7`, to check
 this layout on the board. It returns to the time after 2 minutes without a press.
 
 Typed values are checked: hours 00–23, minutes and seconds 00–59, year 00–99, month 01–12, and the day
@@ -206,15 +214,17 @@ with a long beep. Typing the seconds starts the clock at the entered time immedi
 ### Rate correction
 
 Without a 32.768 kHz crystal the clock runs from the internal MFINTOSC, which can be off by up to ~2 %
-(about ±1700 s/day). The last setting field, `Cor  -12`, holds a correction in **seconds per day**
+(about ±1700 s/day). The setting after the day, `Cor  -12`, holds a correction in **seconds per day**
 (−1999…+1999), saved in the data EEPROM:
 
 1. Set the time exactly and note how many seconds the watch gains or loses over a day or more.
 2. Enter the measured drift per day with the opposite sign: the watch **gains** 12 s/day → `Cor -12`;
    it **loses** 300 s/day → `Cor 300`.
 
-The firmware then moves the RTCC seconds by one every 86400 / |Cor| seconds, so the watch stays within
-about a second. (The hardware `RTCCAL` register only reaches about ±6 s/day, too little for MFINTOSC.)
+For nonzero `Cor`, the firmware adds or removes one second every `(86400 − Cor) / |Cor|` uncorrected
+RTCC seconds on average. For example, `+864` adds a second every 99 seconds and `−864` removes one
+every 101 seconds. Correction runs on all screens except while setting the clock. The stopwatch
+and timers follow the corrected seconds and keep their elapsed time across manual clock changes. Temperature changes can still cause drift.
 
 Setting mode also ends after 60 s without a press; changes are kept. Only the fields you changed are
 written back, so entering and leaving setting mode never makes the clock lose time. The day of the week
@@ -233,27 +243,31 @@ Open `icesio.X` in MPLAB X and build, or from the command line (after MPLAB X ha
 
 ```bash
 cd icesio.X
-make -f nbproject/Makefile-default.mk CONF=default .build-conf
+make -f nbproject/Makefile-default.mk CONF=default SUBPROJECTS= .build-conf
 ```
 
-Current size: **~7.7 K of 32 K words** program memory (24 %), **~325 B** RAM; with `DEBUG` ~12.3 K (the sensor
-dump pulls in the BME280 and MMA8451 code).
+Production build of `pic16-0.9.2` with XC8 v3.10, without `DEBUG` or `ICESIO_SIM_BASIC`:
+
+| Resource | Used | Total | Usage |
+|---|---:|---:|---:|
+| Program memory | 11,784 words | 32,768 words | 36.0% |
+| RAM | 391 bytes | 4,096 bytes | 9.5% |
 
 ### Configuration
 
-Compile-time switches, all at the top of their source files:
+Choose 12/24-hour display in the watch settings after seconds. The following options are set at compile time.
 
 | Define              | File        | Default | Meaning                                                    |
 |---------------------|-------------|---------|------------------------------------------------------------|
-| `CLOCK_24H`         | `clock.c`   | `1`     | 24-hour display; `0` for 12-hour with AM/PM                 |
+| `TIMER_RING_S`      | `timer.c`   | `10`    | how long each timer rings, s                               |
 | `KEY_BEEP`          | `app.c`     | `1`     | click on every button / key press                          |
 | `BACKLIGHT_ON_KEYS` | `app.c`     | `0`     | backlight on key presses (off until the TODO is settled)   |
 | `ALARM_RING_S`      | `alarm.c`   | `20`    | how long an alarm rings, s                                 |
 | `SNOOZE_MIN`, `SNOOZE_TIMES` | `alarm.c` | `5`, `3` | snooze interval and count                     |
 | `BACKLIGHT_S`       | `backlight.c` | `3`   | backlight stays on after the last key, s                   |
 | `BACKLIGHT_R/G/B`   | `backlight.c` | `24`  | backlight colour, PWM 0..31 per channel                    |
-| `MODE_RETURN_S`     | `mode.c`    | `120`   | back to the time screen after this many seconds idle       |
-| `KEYPAD_ROW_K2`     | `keypad.c`  | `1`     | scan the bottom row on RG1; `0` keeps RG1 as UART TX       |
+| `MODE_RETURN_S`     | `mode.c`    | `120`   | idle timeout on alarm and keypad test screens       |
+| `KEYPAD_ROW_K2`     | `keypad.c`  | `1`     | automatically `0` in `DEBUG` builds to reserve RG1 for UART TX       |
 | `SET_TIMEOUT_S`     | `clock.c`   | `60`    | leave setting mode after this many seconds                 |
 | `BTN_ACTIVE_LOW`    | `buttons.c` | `1`     | buttons connect to GND (`1`, as on goodwatch) or to + (`0`) |
 | `BTN_SOFT_PULLDOWN` | `buttons.c` | `1`     | with `BTN_ACTIVE_LOW 0` only: software pull-down (no resistors to GND) |
@@ -266,6 +280,15 @@ Compile-time switches, all at the top of their source files:
 ---
 
 ## Browser emulator
+
+To try the watch with Python 3 and GCC, run the C model from the repository root.
+
+```sh
+python3 -B emulator/run.py
+```
+
+Open [the emulator on localhost](http://127.0.0.1:8765/). If the port is occupied, add
+`--port 8766` and open the address printed in the terminal.
 
 **Time screen**
 
@@ -290,30 +313,27 @@ default and starts after the first interaction with the page. MPLAB SIM does not
 PIC16F19197 RTCC, so the emulator advances the RTCC registers itself from the simulated cycle
 count. Asynchronous wake-up and external devices remain outside this mode.
 
-For fast logic tests with a simulated RTCC and EEPROM, install Python 3 and GCC and
-run `python3 -B emulator/run.py` to use the C model.
-
 The same server has a segment editor at `/segments`: click segments and indicators on
 the LCD drawing to get ready-to-paste C lines (`Display.digit9 = 0x37;  // A|B|C|E|F`).
 It can also grab the current emulator screen and load such lines back.
 
-Open [the emulator on localhost](http://127.0.0.1:8765/). If that port is occupied, add
-`--port 8766` and open the address printed in the terminal.
 Press **MODE** to switch screens or **PRGM** to set the time. Use the on-screen
 keypad or type on your keyboard (M for MODE, P for PRGM). The toolbar can pause
 and step execution. The C model also supports accelerated time. **Все сегменты** lights all LCD elements for inspection.
 
 The two modes check different things. The **C model** is the everyday tool: it runs the
-firmware's own `App_Tick()` with the I²C chips modelled and has fast automated tests. The
+firmware's own `App_Tick()` with a simulated RTCC, EEPROM and NCP5623C RGB driver. It skips sensor startup.
+A separate [GCC test](emulator/test_sensors.c) exercises the BME280 and MMA8451 drivers with
+simulated I²C failures as part of `test_model.py`. The
 **binary mode** checks the real XC8 build before a firmware commit: code size, how long a
 main-loop pass takes, whether short presses register, the buzzer tone and RTCC counting.
 
 Run the tests with:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_model.py   # C model, under a second
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_model.py   # C model
 PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_rtcc.py    # RTCC counting
-PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_pic.py     # XC8 + MPLAB SIM, about a minute
+PYTHONDONTWRITEBYTECODE=1 python3 emulator/test_pic.py     # XC8 + MPLAB SIM, several minutes
 ```
 
 Sleep current, Timer0 wake-up, and electrical behaviour still require a board.
@@ -324,6 +344,7 @@ See the [emulator guide](emulator/README.md) for controls and EEPROM storage.
 ## Repository layout
 
 ```
+docs/manual.md         user manual in Russian
 icesio.X/              firmware (MPLAB X project)
 emulator/              browser emulator, C model, and tests
 hardware/              rev. V2 in KiCad: open icesio_V2.kicad_pro
@@ -336,6 +357,10 @@ schematic.png          schematic, rev. V2
 
 ## Known issues
 
+- **I²C recovery requires a responsive bus.** After a timeout the firmware aborts the transfer
+  and waits 60 seconds before trying again. A missed LED shutdown is retried even after the signal
+  ends. The LED can stay on while the bus is physically blocked. Sensor initialisation that failed
+  at startup is not automatically repeated.
 - **Fosc 1 MHz set by hand.** The clock was raised from 250 kHz to 1 MHz so the main loop fits in 100 ms,
   first in `mcc_generated_files/` (`OSCCON1`, `_XTAL_FREQ`, UART divider), then in `icesio.mc3` (HFINTOSC
   divider 1:1, EUSART2 19200 bps). The `.mc3` edit was not checked in MCC: open it there and compare the
@@ -360,15 +385,14 @@ schematic.png          schematic, rev. V2
 
 ## Roadmap
 
-- **Controls:** 2 side buttons + 4×4 keypad
+- **Controls:** verify the 4×4 keypad mapping on board V2
 - **Timekeeping:** home and world time with automatic DST and assisted calibration
 - **Perpetual calendar** up to 2199
 - **Calculator:** infix, prefix or RPN (configurable), ±9.9999999 × 10<sup>99</sup> (8-digit mantissa)
-- **Alarm:** 5 daily + 5 weekly alarms, hourly signal
-- **Stopwatch:** ~~1/10 s, split and lap~~ (done); 0.01 s resolution
-- **Timer:** ~~3 countdown timers up to 23:59:59~~ (done)
+- **Alarm:** expand from five configurable alarms to five daily and five weekly alarms
+- **Stopwatch:** improve resolution from 0.1 s to 0.01 s
 - **Signals:** RTTTL melodies for alarms and timers; minute repeater
-- **Backlight:** full RGB, ~~separate colours for timers~~ (done) and for alarms
+- **Backlight:** individual alarm colours and a key lighting policy
 - **Sun and Moon:** sunrise / sunset (latitude presets + time zone), precise Moon phase, equation of time
 - **Accelerometer:** tap control, tilt sensor, speedometer, 0–100 km/h timing
 - **Compass:** regular compass, angle finder

@@ -49,6 +49,7 @@ static unsigned tone_ticks;             /* ticks with a tone in the last request
 /* I2C bus: the devices answer by 7-bit address. ICESIO_I2C_FAULT=nack makes
    every device absent; =stuck never completes a transfer (bus hang). */
 static enum { BUS_OK, BUS_NACK, BUS_STUCK } bus_fault;
+static const char *off_fault;
 static unsigned i2c_writes, i2c_nacks;
 
 /* NCP5623C RGB LED driver at 0x39: write-only, one command per byte,
@@ -75,6 +76,13 @@ static void Ncp5623Command(uint8_t byte)
 void I2C1_MasterWrite(uint8_t *data, uint8_t length, uint16_t address, I2C1_MESSAGE_STATUS *flag)
 {
     i2c_writes++;
+    /* Interrupt the first switch-off of the red timer preview. */
+    if (off_fault && ncp.running && ncp.pwm[2] && length == 1 &&
+        (data[0] == 0x80 || data[0] == 0)) {
+        *flag = strcmp(off_fault, "drop-off") == 0 ? I2C1_MESSAGE_PENDING : I2C1_MESSAGE_ADDRESS_NO_ACK;
+        off_fault = NULL;
+        return;
+    }
     if (bus_fault == BUS_STUCK) {
         *flag = I2C1_MESSAGE_PENDING;                   /* never completes */
         return;
@@ -87,6 +95,14 @@ void I2C1_MasterWrite(uint8_t *data, uint8_t length, uint16_t address, I2C1_MESS
     for (uint8_t i = 0; i < length; i++) Ncp5623Command(data[i]);
     *flag = I2C1_MESSAGE_COMPLETE;
 }
+/* Sensor reads are exercised separately in test_sensors.c. */
+void I2C1_MasterTRBInsert(uint8_t count, I2C1_TRANSACTION_REQUEST_BLOCK *tr, I2C1_MESSAGE_STATUS *flag)
+{
+    (void)count;
+    (void)tr;
+    *flag = I2C1_MESSAGE_ADDRESS_NO_ACK;
+}
+
 /* I2C1_Reset() (added to the MCC driver): a stuck bus stays stuck */
 void I2C1_Reset(void) { }
 
@@ -278,6 +294,7 @@ int main(int argc, char **argv)
     const char *fault = getenv("ICESIO_I2C_FAULT");
     if (fault && strcmp(fault, "nack") == 0) bus_fault = BUS_NACK;
     if (fault && strcmp(fault, "stuck") == 0) bus_fault = BUS_STUCK;
+    if (fault && (!strcmp(fault, "drop-off") || !strcmp(fault, "nack-off"))) off_fault = fault;
     ncp.running = true;                                 /* power-on state */
     StoreWatch();                       /* power-up time, as RTCC_Initialize() sets it */
     Backlight_Init();

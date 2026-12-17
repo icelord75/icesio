@@ -50,6 +50,7 @@
 #include "beep.h"
 #include "keypad.h"
 #include "rtc.h"
+#include "stopwatch.h"
 #include "alarm.h"
 
 #define Put2 LCD_Put2
@@ -187,6 +188,7 @@ static void WriteTime(RtcTime *t)
 {
         t->weekday = WeekDay(t->year, t->month, t->day);
         Rtc_Write(t);
+        Stopwatch_ClockSet(t->second);
 }
 
 /* ---------- rate correction ---------- */

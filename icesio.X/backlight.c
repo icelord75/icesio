@@ -5,7 +5,7 @@
  *
  * The NCP5623C is shut down while the light is off: it only draws its
  * standby current then. Turning on sets the peak current and the PWM of
- * each colour; turning off zeroes the PWM and shuts the chip down. If the
+ * each colour; turning off shuts the chip down. If the
  * driver does not answer (NACK or a dead bus) the light just stays off.
  */
 
@@ -28,7 +28,7 @@ void Backlight_Init(void)
 {
         lit = false;
         ticksLeft = 0;
-        led_shutdown();
+        Led_Show(0, 0, 0);
 }
 
 void Backlight_Tick(bool active)

@@ -18,6 +18,7 @@
 #include "timer.h"
 #include "clock.h"
 #include "i2c.h"
+#include "led.h"
 #include "app.h"
 
 #define KEY_BEEP            1   // 1 - click the buzzer on every button / key press (not on auto-repeat)
@@ -42,6 +43,8 @@ void App_Tick(void)
         uint8_t seconds = Stopwatch_Count();
         Timer_Count(seconds);
         I2C_Count(seconds);             // a dead I2C bus is tried again after a minute
+
+        if (seconds) Led_Retry();       // retry a missed shutdown even after ringing ends
 
         // A ringing alarm or timer owns the screen and the keys; otherwise the current screen
         if (!Alarm_Tick(pressed, key) && !Timer_Tick(pressed, key))

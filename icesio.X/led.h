@@ -12,8 +12,8 @@
 #include <stdbool.h>
 
 extern bool led_init(void);
-extern void led_shutdown(void);
-extern void led_set(uint8_t R, uint8_t G, uint8_t B);
+void Led_Retry(void);
+extern bool led_set(uint8_t R, uint8_t G, uint8_t B);
 
 /* The one owner of the light after power-up: backlight, alarm and timers
    call this with the colour they want (PWM 0..31 per channel, all 0 = off),
