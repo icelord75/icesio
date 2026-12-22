@@ -64,6 +64,8 @@ static const char keymap[4][4] = {
         { '0', '.', '=', '+' },         // K2
 };
 
+#define KEY_MANY        '?'     // Scan(): more than one key down
+
 static char lastRaw;        // previous raw sample
 static char stable;         // debounced key
 
@@ -80,7 +82,7 @@ static void RowsIdle(void)
         TRISF &= (uint8_t)~ROW_F_MASK;
 }
 
-/* Raw scan: the pressed key, or 0 for none / more than one */
+/* Raw scan: the pressed key, 0 for none, KEY_MANY for more than one */
 static char Scan(void)
 {
         char key = 0;
@@ -106,7 +108,8 @@ static char Scan(void)
         }
         RowsIdle();
 
-        return (found == 1) ? key : 0;          // ignore chords and ghosting
+        if (found > 1) return KEY_MANY;
+        return found ? key : 0;
 }
 
 void Keypad_Init(void)
@@ -133,6 +136,7 @@ void Keypad_Init(void)
         RowsIdle();
 
         lastRaw = stable = Scan();              // a key held at power-up is not a press
+        if (stable == KEY_MANY) stable = 0;
 }
 
 char Keypad_Poll(void)
@@ -140,7 +144,9 @@ char Keypad_Poll(void)
         char raw = Scan();
         char event = 0;
 
-        if (raw == lastRaw && raw != stable) {  // same reading two ticks in a row
+        // Same reading two ticks in a row. Chords and ghosting are ignored: the
+        // key before them stays down, so letting the other go is not a new press
+        if (raw == lastRaw && raw != stable && raw != KEY_MANY) {
                 if (raw) event = raw;
                 stable = raw;
         }

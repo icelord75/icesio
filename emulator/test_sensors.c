@@ -6,8 +6,36 @@
 #include "mma8451.h"
 #include "i2c.h"
 
-static enum { OK, STUCK_WRITE, STUCK_READ, NACK, RESET_BUSY } fault;
+static enum { OK, STUCK_WRITE, STUCK_READ, NACK, RESET_BUSY, RESET_SILENT } fault;
 static unsigned calls, resets;
+static unsigned silent;         /* RESET_SILENT: reads left without ACK after a sensor reset */
+static uint8_t ctrl1;           /* MMA8451 CTRL_REG1 as last written */
+
+/* BME280 registers 0x88..0xA1, 0xE1..0xE7 and 0xF7..0xFE. The temperature
+   is the Bosch datasheet example; dig_H5 is negative. */
+static uint8_t bme[256];
+static void BmeSet(int h4, int h5)
+{
+    const uint8_t t[] = {0x70, 0x6B, 0x43, 0x67, 0x18, 0xFC};  /* 27504, 26435, -1000 */
+    memcpy(bme + 0x88, t, sizeof t);
+    bme[0xA1] = 75;                                            /* H1 */
+    bme[0xE1] = 355 & 0xFF; bme[0xE2] = 355 >> 8;              /* H2 */
+    bme[0xE3] = 0;                                             /* H3 */
+    bme[0xE4] = (uint8_t)((h4 & 0xFFF) >> 4);
+    bme[0xE5] = (uint8_t)((h4 & 15) | (h5 & 15) << 4);
+    bme[0xE6] = (uint8_t)((h5 & 0xFFF) >> 4);
+    bme[0xE7] = 30;                                            /* H6 */
+    bme[0xFA] = 0x7E; bme[0xFB] = 0xED; bme[0xFC] = 0x00;      /* adc_T = 519888 */
+    bme[0xFD] = 30000 >> 8; bme[0xFE] = 30000 & 0xFF;          /* adc_H */
+}
+
+/* The floating-point formula of the datasheet, %RH */
+static double Humidity(double h4, double h5)
+{
+    double v = 128422.0 - 76800.0;                             /* t_fine of the example */
+    v = (30000.0 - (h4 * 64.0 + h5 / 16384.0 * v)) * (355.0 / 65536.0 * (1.0 + 30.0 / 67108864.0 * v));
+    return v * (1.0 - 75.0 * v / 524288.0);
+}
 
 void I2C1_Reset(void) { resets++; }
 
@@ -17,12 +45,24 @@ void I2C1_MasterWrite(uint8_t *data, uint8_t length, uint16_t address, I2C1_MESS
     calls++;
     *flag = fault == STUCK_WRITE ? I2C1_MESSAGE_PENDING :
             fault == NACK ? I2C1_MESSAGE_ADDRESS_NO_ACK : I2C1_MESSAGE_COMPLETE;
+    /* Reset takes the sensor's I2C block down with it: no ACK for a while */
+    if (address == 0x1c && data[0] == MMA8451_REG_CTRL_REG2 && data[1] == 0x40
+        && fault == RESET_SILENT) {
+        silent = 3;
+        *flag = I2C1_DATA_NO_ACK;
+    }
+    if (address == 0x1c && data[0] == MMA8451_REG_CTRL_REG1) ctrl1 = data[1];
 }
 
 void I2C1_MasterTRBInsert(uint8_t count, I2C1_TRANSACTION_REQUEST_BLOCK *tr, I2C1_MESSAGE_STATUS *flag)
 {
     assert(count == 2 && tr[0].length == 1 && tr[0].address == tr[1].address);
     calls++;
+    if (silent) {
+        silent--;
+        *flag = I2C1_MESSAGE_ADDRESS_NO_ACK;
+        return;
+    }
     *flag = fault == STUCK_READ ? I2C1_MESSAGE_PENDING :
             fault == NACK ? I2C1_MESSAGE_ADDRESS_NO_ACK : I2C1_MESSAGE_COMPLETE;
     if (*flag != I2C1_MESSAGE_COMPLETE) return;
@@ -38,7 +78,10 @@ void I2C1_MasterTRBInsert(uint8_t count, I2C1_TRANSACTION_REQUEST_BLOCK *tr, I2C
             break;
         default: assert(0);
         }
-    } else assert(tr[0].address == 0x76);
+    } else {
+        assert(tr[0].address == 0x76 && *tr[0].data + tr[1].length <= 256);
+        memcpy(tr[1].data, bme + *tr[0].data, tr[1].length);
+    }
 }
 
 int main(void)
@@ -70,5 +113,21 @@ int main(void)
     assert(MMAInit(10));
     MMAGetAccel(&x, &y, &z);
     assert(x == -64 && y == 1 && z == 0);
+    assert(!(ctrl1 & 1));                   /* standby: nothing reads it outside DEBUG */
+    fault = RESET_SILENT;
+    assert(MMAInit(10));
+    assert(silent == 0 && I2C_BusOk());
+    fault = OK;
+    const int cal[][2] = {{313, 50}, {313, -50}, {-20, 50}, {-1, -1}};
+    for (unsigned i = 0; i < sizeof cal / sizeof cal[0]; i++) {
+        BmeSet(cal[i][0], cal[i][1]);
+        BME280_Init();
+        BME280_UpdateValues();
+        double want = Humidity(cal[i][0], cal[i][1]);
+        if (want > 100.0) want = 100.0;
+        double got = BME280_Humidity() / 1024.0;
+        assert(BME280_Temperature() == 2508);
+        assert(got > want - 0.1 && got < want + 0.1);
+    }
     return 0;
 }

@@ -106,8 +106,9 @@ void BME280_Init(void) {
     uint8_t rawData[4];
     if (!BMERead(COMP_BLK3_ADR, sizeof(rawData), rawData)) return;
     // now fix up blk3, someone went too far to save a byte
-    blk3.dig_H4 = ((uint16_t)rawData[0] << 4) + (rawData[1] & 0x0F); 
-    blk3.dig_H5 = ((uint16_t)rawData[2] << 4) + (rawData[1] >> 4); 
+    // (two signed 12-bit values: the high byte carries the sign)
+    blk3.dig_H4 = (int16_t)(int8_t)rawData[0] * 16 + (rawData[1] & 0x0F);
+    blk3.dig_H5 = (int16_t)(int8_t)rawData[2] * 16 + (rawData[1] >> 4);
     blk3.dig_H6 = rawData[3];
     
     if (!BMEWrite(CONFIG_ADR, CONFIG_VAL)) return;

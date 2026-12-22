@@ -18,6 +18,7 @@ typedef enum {
 void I2C1_MasterWrite(uint8_t *data, uint8_t length, uint16_t address, I2C1_MESSAGE_STATUS *flag);
 
 #define __delay_us(us) ((void)(us))
+#define __delay_ms(ms) ((void)(ms))
 typedef struct {
     uint8_t *data;
     uint8_t length;

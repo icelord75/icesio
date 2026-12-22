@@ -80,7 +80,6 @@ void Stopwatch_ClockSet(uint8_t second)
         lastSecond = (int8_t)second;
         offset = secondTicks;
         advanced = false;
-        owed = 0;
 }
 
 uint8_t Stopwatch_Count(void)

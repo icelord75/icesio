@@ -96,7 +96,10 @@ void Alarm_Save(void)
         const uint8_t *p = (const uint8_t *)&alarmSet;
         for (uint8_t i = 0; i < sizeof alarmSet; i++) {
                 uint16_t addr = (uint16_t)(EE_ALARM + 1 + i);
-                if (DATAEE_ReadByte(addr) != p[i]) DATAEE_WriteByte(addr, p[i]);
+                if (DATAEE_ReadByte(addr) == p[i]) continue;
+                DATAEE_WriteByte(addr, p[i]);
+                // Switched off or changed while snoozed: it must not ring again
+                if (i / sizeof(AlarmDef) + 1 == snoozeAlarm) snoozeAt = NO_SNOOZE;
         }
         if (DATAEE_ReadByte(EE_ALARM) != EE_ALARM_MAGIC) DATAEE_WriteByte(EE_ALARM, EE_ALARM_MAGIC);
 }

@@ -99,9 +99,9 @@ typedef uint8_t ClockState;
 static ClockState state = CLK_TIME;
 static RtcTime    now;          // last time read from RTCC
 static RtcTime    edit;         // time being set
-static bool       timeApplied;  // hh:mm:00 already written to RTCC by MODE on seconds
-static bool       hourEdited;   // hour changed
-static bool       minEdited;    // minute changed
+static uint8_t    liveDay;      // day of month in the RTCC that `edit` follows
+static bool       hourEdited;   // hour changed and not written yet
+static bool       minEdited;    // minute changed and not written yet
 static bool       dateEdited;   // year, month or day changed
 static int8_t     lastSec = -1; // second shown on the display last time
 static uint8_t    ticks;        // colon / blink phase
@@ -157,18 +157,24 @@ static uint8_t WeekDay(uint8_t y, uint8_t m, uint8_t d)
         return w;
 }
 
-/* One minute on, with the carry into hour, day, month and year */
+/* One day on, with the carry into month and year */
+static void AddDay(RtcTime *t)
+{
+        if (++t->day <= DaysInMonth(t->month, t->year)) return;
+        t->day = 1;
+        if (++t->month <= 12) return;
+        t->month = 1;
+        if (++t->year > 99) t->year = 0;
+}
+
+/* One minute on, with the carry into hour and date */
 static void AddMinute(RtcTime *t)
 {
         if (++t->minute < 60) return;
         t->minute = 0;
         if (++t->hour < 24) return;
         t->hour = 0;
-        if (++t->day <= DaysInMonth(t->month, t->year)) return;
-        t->day = 1;
-        if (++t->month <= 12) return;
-        t->month = 1;
-        if (++t->year > 99) t->year = 0;
+        AddDay(t);
 }
 
 static void ClampDay(RtcTime *t)
@@ -412,11 +418,20 @@ static void Render(const RtcTime *t, ClockState screen, ClockState field, bool c
 static void EnterSetting(void)
 {
         ReadTime(&edit);
-        timeApplied = hourEdited = minEdited = dateEdited = false;
+        liveDay = edit.day;
+        hourEdited = minEdited = dateEdited = false;
         state = CLK_SET_HOUR;
         entryCount = 0;
         ticks = 0;
         idleTicks = 0;
+}
+
+/* Midnight while setting: the date being set turns together with the clock */
+static void FollowDay(const RtcTime *live)
+{
+        if (live->day == liveDay) return;
+        liveDay = live->day;
+        AddDay(&edit);
 }
 
 static void LeaveSetting(void)
@@ -426,17 +441,15 @@ static void LeaveSetting(void)
         // The RTCC kept running while we were editing, so start from the live
         // time and put back only what the user has changed
         ReadTime(&cur);
-        bool timeChanged = !timeApplied && (hourEdited || minEdited);
-        if (timeChanged) {                          // new hour/minute, live seconds
-                if (hourEdited) cur.hour   = edit.hour;
-                if (minEdited)  cur.minute = edit.minute;
-        }
+        FollowDay(&cur);
+        if (hourEdited) cur.hour   = edit.hour;     // live seconds
+        if (minEdited)  cur.minute = edit.minute;
         if (dateEdited) {
                 cur.year  = edit.year;
                 cur.month = edit.month;
                 cur.day   = edit.day;
         }
-        if (timeChanged || dateEdited)
+        if (hourEdited || minEdited || dateEdited)
                 WriteTime(&cur);
 
         CorrSave();
@@ -461,7 +474,8 @@ static void StartAt(uint8_t second, bool nextMinute)
         cur.second = second;
         WriteTime(&cur);
         edit = cur;                     // the screen shows what was written
-        timeApplied = true;
+        liveDay = cur.day;
+        hourEdited = minEdited = false; // done: the next time signal rounds the live minute
 }
 
 /* Add +1 / -1 to a value in 0..n-1, wrapping around */
@@ -649,6 +663,8 @@ void Clock_Tick(uint8_t pressed, char key)
         }
 
         /* Setting mode */
+        RtcTime live;
+        if (Rtc_Read(&live)) FollowDay(&live);
         bool input = pressed || key;
         if (input) {
                 idleTicks = 0;

@@ -50,8 +50,9 @@ bool led_set(uint8_t R, uint8_t G, uint8_t B)
 
 bool led_init(void)
 {
-        return NCP5623C_Write(NCP5623C_SetCurrent | NCP5623C_MaxCurrent)
-            && led_set(0, 0, 0);
+        // The current command ends the shutdown: clear the old colour first
+        return led_set(0, 0, 0)
+            && NCP5623C_Write(NCP5623C_SetCurrent | NCP5623C_MaxCurrent);
 }
 
 void Led_Show(uint8_t R, uint8_t G, uint8_t B)

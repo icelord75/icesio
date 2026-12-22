@@ -729,5 +729,110 @@ class ModelTests(unittest.TestCase):
         self.run_ticks(600)
         self.assertEqual(self.state["i2c"]["writes"], writes + 2)
 
+    # ---------- fixes in pic16-0.9.3 ----------
+
+    def test_second_reset_rounds_after_a_typed_minute(self):
+        self.set_time(12, 34, 40)
+        self.tap("PRGM")
+        self.type_keys("=50")                           # minute typed -> seconds
+        self.tap("MODE")
+        self.assertTrue(self.state["rtcc"].endswith("12:50:00"), self.state["rtcc"])
+        self.run_ticks(580)
+        self.tap("MODE")                                # the next time signal
+        self.assertTrue(self.state["rtcc"].endswith("12:51:00"), self.state["rtcc"])
+        self.tap(".")
+        self.assertIn(" 12:51:0", self.state["rtcc"])
+
+    def test_snooze_ends_with_its_alarm(self):
+        def ring_and_snooze():
+            self.start()
+            self.set_alarm(1, 7, 0)
+            self.set_time(6, 59, 58)
+            self.assertTrue(self.wait_ring(5))
+            self.tap("5")
+            self.assertTrue(self.state["alarm"]["snoozed"])
+            self.tap("MODE")                            # -> alarm screen, alarm 1
+
+        ring_and_snooze()
+        self.tap(".")                                   # switched off
+        self.assertFalse(self.state["alarm"]["snoozed"])
+        self.assertFalse(self.wait_ring(10 * 60))
+
+        ring_and_snooze()
+        self.tap("PRGM")
+        self.type_keys("0730.")                         # moved to 07:30
+        self.assertFalse(self.state["alarm"]["snoozed"])
+        self.assertTrue(self.wait_ring(31 * 60))
+        self.assertIn(" 07:30:0", self.state["rtcc"])
+
+        ring_and_snooze()
+        self.tap("PRGM")
+        self.tap(".")                                   # looked at, nothing changed
+        self.tap("2")
+        self.tap(".")                                   # another alarm switched on
+        self.assertTrue(self.state["alarm"]["snoozed"])
+        self.assertTrue(self.wait_ring(6 * 60))
+        self.assertIn(" 07:05:0", self.state["rtcc"])
+
+    def set_date(self, year, month, day):
+        self.tap("PRGM")
+        self.type_keys(f"===={year:02}{month:02}{day:02}.")
+
+    def test_date_edit_across_midnight(self):
+        # (date before, keys from the year field on, date after midnight)
+        cases = (((26, 12, 10), "+-", "2026-12-11"),
+                 ((26, 12, 10), "+", "2027-12-11"),
+                 ((26, 12, 31), "+", "2028-01-01"),
+                 ((26, 1, 31), "=+", "2026-03-01"),     # 31 Jan -> 28 Feb -> midnight
+                 ((26, 12, 10), "==15", "2026-12-16"))
+        for before, keys, after in cases:
+            with self.subTest(before=before, keys=keys):
+                self.start()
+                self.set_date(*before)
+                self.set_time(23, 59, 50)
+                self.tap("PRGM")
+                self.type_keys("====" + keys)
+                self.run_ticks(150)
+                if self.state["setting"]:
+                    self.tap(".")
+                self.assertTrue(self.state["rtcc"].startswith(after + " 00:00"), self.state["rtcc"])
+        # Seconds reset just before midnight: the day turns once, not twice
+        self.start()
+        self.set_date(26, 12, 31)
+        self.set_time(23, 59, 40)
+        self.tap("PRGM")
+        self.type_keys("==")
+        self.tap("MODE")                                # rounds to 00:00:00
+        self.type_keys("==+-.")                         # year changed and put back
+        self.assertTrue(self.state["rtcc"].startswith("2027-01-01 00:00"), self.state["rtcc"])
+
+    def test_key_rollover_is_one_press(self):
+        plus, one = (1 << "789/456*123-0.=+".index(key) for key in "+1")
+        self.set_time(12, 34, 40)
+        self.tap("PRGM")
+        for keys in (plus, plus | one, plus, 0):
+            self.tick(3, keys=keys)
+        self.tap(".")
+        self.assertIn(" 13:34:", self.state["rtcc"])
+        # Rolling from one key to the next still gives both
+        self.tap("PRGM")
+        zero, nine = (1 << "789/456*123-0.=+".index(key) for key in "09")
+        for keys in (zero, zero | nine, nine, 0):
+            self.tick(3, keys=keys)
+        self.tap(".")
+        self.assertIn(" 09:34:", self.state["rtcc"])
+
+    def test_light_wakes_without_the_previous_colour(self):
+        self.to_timer()
+        self.tap("PRGM")
+        self.type_keys("=====1")                        # red preview
+        self.assertTrue(self.lit())
+        self.run_ticks(30)
+        self.assertFalse(self.state["led"]["on"])
+        self.tap("2")                                   # the next colour
+        self.assertTrue(self.lit())
+        self.assertEqual(self.state["led"]["stale"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

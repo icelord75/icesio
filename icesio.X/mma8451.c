@@ -2,10 +2,21 @@
 /* Yangosoft  */
 /* https://github.com/yangosoft/pic_mma8451 */
 
+#include <xc.h>
+#include "mcc_generated_files/mcc.h"    // _XTAL_FREQ for __delay_ms
 #include "mma8451.h"
 #include "debug.h"
 
 #include "i2c.h"
+
+/* CTRL_REG1: sleep rate 1.56 Hz, 800 Hz, low noise; bit 0 = active. Only the
+   DEBUG build reads the sensor. Active it takes up to 165 uA, in standby
+   1.8 uA, so it stays in standby until something uses it. */
+#ifdef DEBUG
+#define CTRL_REG1_VAL   0xC5
+#else
+#define CTRL_REG1_VAL   0xC4
+#endif
 
 static bool WriteReg(uint8_t reg, uint8_t value)
 {
@@ -20,12 +31,14 @@ bool MMAInit(uint8_t wakeupTreshold)
         || value != 0x1a) return false;
 
     DBG_PRINT("MMA reset\r\n");
-    if (!WriteReg(MMA8451_REG_CTRL_REG2, 0x40)) return false;
-    // A responsive device can still leave its reset bit set indefinitely.
+    // The reset takes the sensor's I2C block down at once: neither this byte
+    // nor the first reads have to be acknowledged. Poll until the bit clears.
+    WriteReg(MMA8451_REG_CTRL_REG2, 0x40);
     for (uint8_t tries = 32; ; tries--) {
-        if (!tries || !I2C_ReadReg(MMA8451_DEFAULT_ADDRESS, MMA8451_REG_CTRL_REG2, &value, 1))
-            return false;
-        if (!(value & 0x40)) break;
+        if (!tries) return false;
+        __delay_ms(1);
+        if (I2C_ReadReg(MMA8451_DEFAULT_ADDRESS, MMA8451_REG_CTRL_REG2, &value, 1)
+            && !(value & 0x40)) break;
     }
 
     return WriteReg(MMA8451_REG_XYZ_DATA_CFG, MMA8451_RANGE_2_G)
@@ -37,7 +50,7 @@ bool MMAInit(uint8_t wakeupTreshold)
         && WriteReg(MMA8451_REG_CTRL_REG4, 0x04)
         && WriteReg(MMA8451_REG_CTRL_REG5, 0x00)
         && WriteReg(MMA8451_REG_PL_CFG, 0x40)
-        && WriteReg(MMA8451_REG_CTRL_REG1, 0xC5); // active, low noise
+        && WriteReg(MMA8451_REG_CTRL_REG1, CTRL_REG1_VAL);
 }
 
 void MMAGetAccel(int16_t *x, int16_t *y, int16_t *z)

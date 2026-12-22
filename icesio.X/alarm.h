@@ -42,7 +42,7 @@ typedef struct {
 extern AlarmSettings alarmSet;          // edited by alarmui.c, then Alarm_Save()
 
 void Alarm_Init(void);                  // load the settings from EEPROM
-void Alarm_Save(void);                  // write the bytes that changed
+void Alarm_Save(void);                  // write the bytes that changed; a changed alarm loses its snooze
 
 /* Call once per TICK_MS before the screens. While an alarm rings it owns the
    screen and the input: returns true, and the caller skips Mode_Tick().

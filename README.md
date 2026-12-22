@@ -10,7 +10,7 @@ with an accelerometer, a compass, an environmental sensor and a full RGB backlig
   <img src="back.png" alt="iCESIO board, bottom side" height="280">
 </p>
 
-**Board V2** · [Firmware pic16-0.9.2](CHANGELOG.md) · [Emulator 0.5.2](emulator/CHANGELOG.md)
+**Board V2** · [Firmware pic16-0.9.3](CHANGELOG.md) · [Emulator 0.5.3](emulator/CHANGELOG.md)
 
 The watch shows time and date, supports five alarms and an hourly chime, and runs a stopwatch
 and three countdown timers in the background. The calculator and sensor screens are still planned.
@@ -117,7 +117,7 @@ After regenerating with MCC, add back `I2C1_Reset()` at the end of `mcc_generate
   light / light only; hourly signal with a configurable window of hours
 - [x] Sleep between 100 ms ticks, Idle while the buzzer sounds. Timer0 wakes the CPU and the LCD and RTCC keep running
 - [x] 4×4 keypad driver (test mode shows the pressed key)
-- [x] BME280 and MMA8451 initialisation at startup, with readings over UART in `DEBUG` builds. HMC5883L support is disabled by default
+- [x] BME280 and MMA8451 initialisation at startup, with readings over UART in `DEBUG` builds; otherwise the accelerometer stays in standby. HMC5883L support is disabled by default
 - [x] Stopwatch to 1/10 s with split and lap, up to 99:59:59.9; seconds from the RTCC, so it does not
   drift with the LFINTOSC tick
 - [x] 3 countdown timers up to 23:59:59, running in the background, each with repeat, its own rhythm
@@ -246,12 +246,12 @@ cd icesio.X
 make -f nbproject/Makefile-default.mk CONF=default SUBPROJECTS= .build-conf
 ```
 
-Production build of `pic16-0.9.2` with XC8 v3.10, without `DEBUG` or `ICESIO_SIM_BASIC`:
+Production build of `pic16-0.9.3` with XC8 v3.10, without `DEBUG` or `ICESIO_SIM_BASIC`:
 
 | Resource | Used | Total | Usage |
 |---|---:|---:|---:|
-| Program memory | 11,784 words | 32,768 words | 36.0% |
-| RAM | 391 bytes | 4,096 bytes | 9.5% |
+| Program memory | 11,921 words | 32,768 words | 36.4% |
+| RAM | 398 bytes | 4,096 bytes | 9.7% |
 
 ### Configuration
 

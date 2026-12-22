@@ -60,6 +60,7 @@ static struct {
     bool running;           /* out of shut-down */
     uint8_t current;        /* ILED step 0..31 */
     uint8_t pwm[3];         /* PWM1..PWM3 */
+    unsigned stale;         /* woken up with an old colour still in PWM */
 } ncp;
 
 static void Ncp5623Command(uint8_t byte)
@@ -67,7 +68,11 @@ static void Ncp5623Command(uint8_t byte)
     uint8_t value = byte & 31;
     switch (byte >> 5) {
     case 0: ncp.running = false; break;                 /* shut down */
-    case 1: ncp.current = value; ncp.running = true; break;
+    case 1:
+        if (!ncp.running && (ncp.pwm[0] | ncp.pwm[1] | ncp.pwm[2])) ncp.stale++;
+        ncp.current = value;
+        ncp.running = true;
+        break;
     case 2: case 3: case 4: ncp.pwm[(byte >> 5) - 2] = value; break;
     default: break;                                     /* gradual dimming: not modelled */
     }
@@ -244,14 +249,14 @@ static void Show(void)
            "\"beepMs\":%u,\"clicks\":%u,\"errors\":%u,"
            "\"alarm\":{\"ringing\":%s,\"snoozed\":%s,\"toneTicks\":%u},"
            "\"timer\":{\"ringing\":%u},"
-           "\"led\":{\"on\":%s,\"current\":%u,\"r\":%u,\"g\":%u,\"b\":%u},"
+           "\"led\":{\"on\":%s,\"current\":%u,\"r\":%u,\"g\":%u,\"b\":%u,\"stale\":%u},"
            "\"i2c\":{\"writes\":%u,\"nacks\":%u,\"ok\":%s},\"segments\":[",
            (unsigned)TICK_MS, elapsed_ms, watch.tm_wday, watch.tm_year, watch.tm_mon, watch.tm_mday,
            watch.tm_hour, watch.tm_min, watch.tm_sec,
            Clock_IsSetting() ? "true" : "false", beep_ms, clicks, errors,
            Alarm_Ringing() ? "true" : "false", Alarm_Snoozed() ? "true" : "false", tone_ticks,
            Timer_Ringing(),
-           ncp.running ? "true" : "false", ncp.current, ncp.pwm[2], ncp.pwm[1], ncp.pwm[0],
+           ncp.running ? "true" : "false", ncp.current, ncp.pwm[2], ncp.pwm[1], ncp.pwm[0], ncp.stale,
            i2c_writes, i2c_nacks, I2C_BusOk() ? "true" : "false");
     for (size_t i = 0; i < sizeof Display; i++) {
         printf("%s%u", i ? "," : "", segments[i]);
