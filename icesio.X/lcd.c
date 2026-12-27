@@ -273,7 +273,7 @@ void DrawDisplay(void) {
         }
 }
 
-void DisplayPrint(char *STR){
+void DisplayPrint(const char *STR){
         uint8_t *digit = &Display.digit0;       // digit0..digit7 are contiguous
         for (uint8_t i = 0; i < 8; i++)
                 digit[i] = ASCII[(uint8_t)STR[i] - 32];

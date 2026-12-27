@@ -104,7 +104,7 @@ static void Render(bool hide)
                 if (alarmSet.chimeOn) Display.sign1 = SIG;
         } else {
                 LCD_Upper('A', 'L');
-                DisplayPrint((char *)signalText[alarmSet.signal]);
+                DisplayPrint(signalText[alarmSet.signal]);
         }
 
         // One digit typed: "d_" in the field being set
@@ -188,10 +188,9 @@ static void Digit(uint8_t d)
 
 static void Confirm(void)
 {
-        if (entryCount) {
+        if (entryCount) {               // one digit typed: that value (never on days)
                 uint8_t limit, *v = FieldValue(&limit);
                 entryCount = 0;
-                if (field == 3 && sel < ALARM_COUNT) { NextField(); return; }
                 if (entryValue >= limit) { Beep_Error(); return; }
                 *v = entryValue;
         }

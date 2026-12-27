@@ -75,14 +75,15 @@ static void Defaults(void)
 void Alarm_Init(void)
 {
         uint8_t *p = (uint8_t *)&alarmSet;
+        bool ok = DATAEE_ReadByte(EE_ALARM) == EE_ALARM_MAGIC;
 
-        if (DATAEE_ReadByte(EE_ALARM) == EE_ALARM_MAGIC)
+        if (ok)
                 for (uint8_t i = 0; i < sizeof alarmSet; i++)
                         p[i] = DATAEE_ReadByte((uint16_t)(EE_ALARM + 1 + i));
 
         // Anything out of range (an older layout, a blank EEPROM): defaults
-        bool ok = alarmSet.chimeOn <= 1 && alarmSet.chimeFrom <= 23 && alarmSet.chimeTo <= 23
-                  && alarmSet.signal < SIGNAL_KINDS && DATAEE_ReadByte(EE_ALARM) == EE_ALARM_MAGIC;
+        ok = ok && alarmSet.chimeOn <= 1 && alarmSet.chimeFrom <= 23 && alarmSet.chimeTo <= 23
+             && alarmSet.signal < SIGNAL_KINDS;
         for (uint8_t i = 0; i < ALARM_COUNT; i++) {
                 const AlarmDef *a = &alarmSet.alarm[i];
                 if (a->hour > 23 || a->minute > 59 || (a->flags & DAYS_ALL) == 0) ok = false;

@@ -41,11 +41,11 @@ typedef int32_t BME280_S32_t;typedef int64_t BME280_S64_t;
 #define DATA_BLK_ADR    0xF7
 #define DATA_BLK_LEN    8
 
-uint8_t dataRaw[DATA_BLK_LEN];
+static uint8_t dataRaw[DATA_BLK_LEN];
 
-uint32_t    pressure;
-int32_t    temperature;
-uint32_t    humidity;
+static uint32_t    pressure;
+static int32_t    temperature;
+static uint32_t    humidity;
 
 //starts at 0x88
 #define COMP_BLK1_ADR 0x88
@@ -75,19 +75,13 @@ typedef struct {
     uint8_t     dig_H3;
 }Blk2_t;
 
-// starts at 0xE4
+// starts at 0xE4: two signed 12-bit values sharing a byte, and H6
 #define COMP_BLK3_ADR 0xE4
-
-
-typedef struct {
-    int16_t     dig_H4;
-    int16_t     dig_H5;
-    uint8_t     dig_H6;
-}Blk3_t;
 
 static Blk1_t blk1;
 static Blk2_t blk2;
-static Blk3_t blk3;
+static int16_t dig_H4, dig_H5;
+static uint8_t dig_H6;
 
 void BME280_Init(void) {
     
@@ -105,23 +99,23 @@ void BME280_Init(void) {
 
     uint8_t rawData[4];
     if (!BMERead(COMP_BLK3_ADR, sizeof(rawData), rawData)) return;
-    // now fix up blk3, someone went too far to save a byte
+    // now fix up H4 and H5, someone went too far to save a byte
     // (two signed 12-bit values: the high byte carries the sign)
-    blk3.dig_H4 = (int16_t)(int8_t)rawData[0] * 16 + (rawData[1] & 0x0F);
-    blk3.dig_H5 = (int16_t)(int8_t)rawData[2] * 16 + (rawData[1] >> 4);
-    blk3.dig_H6 = rawData[3];
+    dig_H4 = (int16_t)(int8_t)rawData[0] * 16 + (rawData[1] & 0x0F);
+    dig_H5 = (int16_t)(int8_t)rawData[2] * 16 + (rawData[1] >> 4);
+    dig_H6 = rawData[3];
     
     if (!BMEWrite(CONFIG_ADR, CONFIG_VAL)) return;
     if (!BMEWrite(CTRL_HUM_ADR, CTRL_HUM_VAL)) return;
     BMEWrite(CTRL_MEAS_ADR, CTRL_MEAS_VAL);
 }
 
-BME280_S32_t t_fine;
+static BME280_S32_t t_fine;
 
 
 // Returns temperature in DegC, resolution is 0.01 DegC. Output value of ?5123? equals 51.23 DegC.
 // t_fine carries fine temperature as global value
-BME280_S32_t BME280_compensate_T_int32(BME280_S32_t adc_T) {
+static BME280_S32_t BME280_compensate_T_int32(BME280_S32_t adc_T) {
     BME280_S32_t var1, var2, T;
     var1 = ((((adc_T >> 3) - ((BME280_S32_t) blk1.dig_T1 << 1))) * ((BME280_S32_t) blk1.dig_T2)) >> 11;
     var2 = (((((adc_T >> 4) - ((BME280_S32_t) blk1.dig_T1)) * ((adc_T >> 4) - ((BME280_S32_t) blk1.dig_T1))) >> 12) *
@@ -133,7 +127,7 @@ BME280_S32_t BME280_compensate_T_int32(BME280_S32_t adc_T) {
 
 // Returns pressure in Pa as unsigned 32 bit integer in Q24.8 format (24 integer bits and 8 fractional bits).
 // Output value of ?24674867? represents 24674867/256 = 96386.2 Pa = 963.862 hPa
-BME280_U32_t BME280_compensate_P_int64(BME280_S32_t adc_P) {
+static BME280_U32_t BME280_compensate_P_int64(BME280_S32_t adc_P) {
     BME280_S64_t var1, var2, p;
     var1 = (BME280_S64_t)t_fine - (BME280_S64_t)128000;
     var2 = var1 * var1 * (BME280_S64_t) blk1.dig_P6;
@@ -154,17 +148,20 @@ BME280_U32_t BME280_compensate_P_int64(BME280_S32_t adc_P) {
 
 // Returns humidity in %RH as unsigned 32 bit integer in Q22.10 format (22 integer and 10 fractional bits).
 // Output value of ?47445? represents 47445/1024 = 46.333 %RH
-BME280_U32_t bme280_compensate_H_int32(BME280_S32_t adc_H) {
-    BME280_S32_t v_x1_u32r;
-    v_x1_u32r = t_fine - (BME280_S32_t)76800;
-    v_x1_u32r = (((((adc_H << 14) - (((BME280_S32_t) blk3.dig_H4) << 20) - (((BME280_S32_t) blk3.dig_H5) * v_x1_u32r)) +
-            ((BME280_S32_t) 16384)) >> 15) * (((((((v_x1_u32r * ((BME280_S32_t) blk3.dig_H6)) >> 10) * (((v_x1_u32r *
-            ((BME280_S32_t) blk2.dig_H3)) >> 11) + ((BME280_S32_t) 32768))) >> 10) + ((BME280_S32_t) 2097152)) *
-            ((BME280_S32_t) blk2.dig_H2) + 8192) >> 14));
-    v_x1_u32r = (v_x1_u32r - (((((v_x1_u32r >> 15) * (v_x1_u32r >> 15)) >> 7) * ((BME280_S32_t) blk1.dig_H1)) >> 4));
-    v_x1_u32r = (v_x1_u32r < 0 ? 0 : v_x1_u32r);
-    v_x1_u32r = (v_x1_u32r > (BME280_S32_t)419430400 ? (BME280_S32_t)419430400 : v_x1_u32r);
-    return (BME280_U32_t) (v_x1_u32r >> 12);
+static BME280_U32_t bme280_compensate_H_int32(BME280_S32_t adc_H) {
+    // Signed H4 can be -2048. Scaling it by 2^20 and subtracting it
+    // from the raw reading can exceed int32_t before the first rounding.
+    int64_t t = (int64_t)t_fine - 76800;
+    int64_t raw = (((int64_t)adc_H << 14) - (int64_t)dig_H4 * 1048576
+                   - dig_H5 * t + 16384) >> 15;
+    int64_t gain = (((t * dig_H6) >> 10) * (((t * blk2.dig_H3) >> 11) + 32768)) >> 10;
+    gain = ((gain + 2097152) * blk2.dig_H2 + 8192) >> 14;
+    int64_t humidityQ22 = raw * gain;
+    int64_t scaled = humidityQ22 >> 15;
+    humidityQ22 -= (((scaled * scaled) >> 7) * blk1.dig_H1) >> 4;
+    if (humidityQ22 < 0) return 0;
+    if (humidityQ22 > 419430400) return 102400;  // 100% RH in Q22.10
+    return (BME280_U32_t)(humidityQ22 >> 12);
 }
 
 void BME280_UpdateValues(void) {

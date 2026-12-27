@@ -14,7 +14,7 @@ static uint8_t ctrl1;           /* MMA8451 CTRL_REG1 as last written */
 /* BME280 registers 0x88..0xA1, 0xE1..0xE7 and 0xF7..0xFE. The temperature
    is the Bosch datasheet example; dig_H5 is negative. */
 static uint8_t bme[256];
-static void BmeSet(int h4, int h5)
+static void BmeSet(int h4, int h5, uint16_t adc_h)
 {
     const uint8_t t[] = {0x70, 0x6B, 0x43, 0x67, 0x18, 0xFC};  /* 27504, 26435, -1000 */
     memcpy(bme + 0x88, t, sizeof t);
@@ -26,14 +26,14 @@ static void BmeSet(int h4, int h5)
     bme[0xE6] = (uint8_t)((h5 & 0xFFF) >> 4);
     bme[0xE7] = 30;                                            /* H6 */
     bme[0xFA] = 0x7E; bme[0xFB] = 0xED; bme[0xFC] = 0x00;      /* adc_T = 519888 */
-    bme[0xFD] = 30000 >> 8; bme[0xFE] = 30000 & 0xFF;          /* adc_H */
+    bme[0xFD] = adc_h >> 8; bme[0xFE] = adc_h & 0xFF;          /* adc_H */
 }
 
 /* The floating-point formula of the datasheet, %RH */
-static double Humidity(double h4, double h5)
+static double Humidity(double h4, double h5, double adc_h)
 {
     double v = 128422.0 - 76800.0;                             /* t_fine of the example */
-    v = (30000.0 - (h4 * 64.0 + h5 / 16384.0 * v)) * (355.0 / 65536.0 * (1.0 + 30.0 / 67108864.0 * v));
+    v = (adc_h - (h4 * 64.0 + h5 / 16384.0 * v)) * (355.0 / 65536.0 * (1.0 + 30.0 / 67108864.0 * v));
     return v * (1.0 - 75.0 * v / 524288.0);
 }
 
@@ -118,12 +118,17 @@ int main(void)
     assert(MMAInit(10));
     assert(silent == 0 && I2C_BusOk());
     fault = OK;
-    const int cal[][2] = {{313, 50}, {313, -50}, {-20, 50}, {-1, -1}};
+    const struct { int h4, h5; uint16_t adc_h; } cal[] = {
+        {313, 50, 30000}, {313, -50, 30000}, {-20, 50, 30000}, {-1, -1, 30000},
+        {-20, 50, 6000},  /* negative H4 below saturation */
+        {-2048, 0, 30000}, {2047, 0, 30000}  /* signed 12-bit H4 limits */
+    };
     for (unsigned i = 0; i < sizeof cal / sizeof cal[0]; i++) {
-        BmeSet(cal[i][0], cal[i][1]);
+        BmeSet(cal[i].h4, cal[i].h5, cal[i].adc_h);
         BME280_Init();
         BME280_UpdateValues();
-        double want = Humidity(cal[i][0], cal[i][1]);
+        double want = Humidity(cal[i].h4, cal[i].h5, cal[i].adc_h);
+        if (want < 0.0) want = 0.0;
         if (want > 100.0) want = 100.0;
         double got = BME280_Humidity() / 1024.0;
         assert(BME280_Temperature() == 2508);

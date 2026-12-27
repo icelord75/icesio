@@ -10,7 +10,7 @@ with an accelerometer, a compass, an environmental sensor and a full RGB backlig
   <img src="back.png" alt="iCESIO board, bottom side" height="280">
 </p>
 
-**Board V2** · [Firmware pic16-0.9.3](CHANGELOG.md) · [Emulator 0.5.3](emulator/CHANGELOG.md)
+**Board V2** · [Firmware pic16-0.9.5](CHANGELOG.md) · [Emulator 0.5.5](emulator/CHANGELOG.md)
 
 The watch shows time and date, supports five alarms and an hourly chime, and runs a stopwatch
 and three countdown timers in the background. The calculator and sensor screens are still planned.
@@ -246,12 +246,12 @@ cd icesio.X
 make -f nbproject/Makefile-default.mk CONF=default SUBPROJECTS= .build-conf
 ```
 
-Production build of `pic16-0.9.3` with XC8 v3.10, without `DEBUG` or `ICESIO_SIM_BASIC`:
+Production build of `pic16-0.9.5` with XC8 v3.10, without `DEBUG` or `ICESIO_SIM_BASIC`:
 
 | Resource | Used | Total | Usage |
 |---|---:|---:|---:|
-| Program memory | 11,921 words | 32,768 words | 36.4% |
-| RAM | 398 bytes | 4,096 bytes | 9.7% |
+| Program memory | 11,933 words | 32,768 words | 36.4% |
+| RAM | 401 bytes | 4,096 bytes | 9.8% |
 
 ### Configuration
 
@@ -324,7 +324,8 @@ and step execution. The C model also supports accelerated time. **Все сег�
 The two modes check different things. The **C model** is the everyday tool: it runs the
 firmware's own `App_Tick()` with a simulated RTCC, EEPROM and NCP5623C RGB driver. It skips sensor startup.
 A separate [GCC test](emulator/test_sensors.c) exercises the BME280 and MMA8451 drivers with
-simulated I²C failures as part of `test_model.py`. The
+simulated I²C failures and checks BME280 humidity against a reference formula. This part of
+`test_model.py` requires GCC with UBSan support. The
 **binary mode** checks the real XC8 build before a firmware commit: code size, how long a
 main-loop pass takes, whether short presses register, the buzzer tone and RTCC counting.
 

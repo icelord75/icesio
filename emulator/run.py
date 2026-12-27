@@ -139,7 +139,7 @@ def main():
                 server.model = CModel(model_path, eeprom)
                 backend = "C model"
             server.state = server.model.state
-            print(f"iCESIO emulator 0.2.1 ({backend})  http://127.0.0.1:{server.server_port}/",
+            print(f"iCESIO emulator 0.5.5 ({backend})  http://127.0.0.1:{server.server_port}/",
                   flush=True)
             try:
                 server.serve_forever()

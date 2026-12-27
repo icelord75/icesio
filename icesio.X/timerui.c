@@ -92,7 +92,7 @@ static void Render(bool hide)
                         else { Display.digit6 = ASCII['o' - 32]; Display.digit7 = ASCII['F' - 32]; }
                 }
         } else if (field == F_COLOR) {
-                if (blank != F_COLOR) DisplayPrint((char *)colorText[Color()]);
+                if (blank != F_COLOR) DisplayPrint(colorText[Color()]);
         } else {
                 uint8_t hms[3];
                 if (field) { hms[0] = t->hour; hms[1] = t->minute; hms[2] = t->second; }

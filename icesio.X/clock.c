@@ -133,7 +133,7 @@ static const uint8_t dayName[2][7][3] = {
 };
 static int32_t    corrAcc;      // accumulated error, 1/86400 s
 static int8_t     corrLastSec = -1;
-static uint8_t    corHold;      // COR field: ticks the +/- input is held
+static uint16_t   corHold;      // COR field: ticks the +/- input is held
 
 /* ---------- calendar helpers (years 2000..2099) ---------- */
 
@@ -302,22 +302,23 @@ static void CorrStep(int8_t by)
         corr = v;
 }
 
-static void CorrInput(uint8_t pressed, char key)
+static void CorrInput(char key)
 {
-        int8_t dir = 0;
+        int8_t dir;
         bool fresh = (Buttons_Pressed() & BTN_MODE) || key == '+' || key == '-';
 
-        if ((Buttons_Held() & BTN_MODE) || Keypad_Held() == '+') dir = +1;
-        else if (Keypad_Held() == '-')                           dir = -1;
-        if (key == '+') dir = +1;
-        if (key == '-') dir = -1;
-        (void)pressed;
+        // What is pressed now: a keypad event or a button / key still held
+        if (key == '+')                                                dir = +1;
+        else if (key == '-')                                           dir = -1;
+        else if ((Buttons_Held() & BTN_MODE) || Keypad_Held() == '+') dir = +1;
+        else if (Keypad_Held() == '-')                                 dir = -1;
+        else                                                           dir = 0;
 
         if (fresh) {
                 corHold = 0;
                 CorrStep(dir);
         } else if (dir) {
-                if (corHold < 255) corHold++;
+                if (corHold < 0xFFFF) corHold++;        // 16 bits: the steps of 10 keep going while held
                 if (corHold >= COR_REPEAT_TICKS && ((corHold - COR_REPEAT_TICKS) & 1) == 0)
                         CorrStep((int8_t)(corHold >= COR_FAST_TICKS ? dir * 10 : dir));
         } else {
@@ -399,7 +400,7 @@ static void Render(const RtcTime *t, ClockState screen, ClockState field, bool c
         }
 
         // One digit typed into the field being set: show it as "d_"
-        if (entryCount && screen == state) {
+        if (entryCount && screen == state && state != CLK_TIME) {
                 uint8_t *hi, *lo;
                 switch (state) {
                 case CLK_SET_HOUR: case CLK_SET_DAY:  hi = &Display.digit0; lo = &Display.digit1; break;
@@ -455,6 +456,7 @@ static void LeaveSetting(void)
         CorrSave();
         PrefsSave();
         corrLastSec = -1;   // restart counting from the new time
+        entryCount = 0;     // a single typed digit is dropped, not left on the time screen
         state = CLK_TIME;
         lastSec = -1;       // force a redraw
 }
@@ -665,7 +667,10 @@ void Clock_Tick(uint8_t pressed, char key)
         /* Setting mode */
         RtcTime live;
         if (Rtc_Read(&live)) FollowDay(&live);
-        bool input = pressed || key;
+        // Keypad auto-repeat in Cor is generated locally, without new key events.
+        bool holdingCor = state == CLK_SET_COR &&
+                ((Buttons_Held() & BTN_MODE) || Keypad_Held() == '+' || Keypad_Held() == '-');
+        bool input = pressed || key || holdingCor;
         if (input) {
                 idleTicks = 0;
                 ticks = 0;                      // show the field right after a press
@@ -676,9 +681,7 @@ void Clock_Tick(uint8_t pressed, char key)
 
         bool left = false;
         if (state == CLK_SET_COR && !(pressed & BTN_PRGM) && key != '=' && key != '.') {
-                CorrInput(pressed, key);
-                if (Buttons_Held() & BTN_MODE || Keypad_Held() == '+' || Keypad_Held() == '-')
-                        input = true;                   // keep the value lit and redrawn while held
+                CorrInput(key);
         } else if ((pressed & BTN_PRGM) || key == '=') {
                 left = Confirm();
         } else if ((pressed & BTN_MODE) || key == '+') {

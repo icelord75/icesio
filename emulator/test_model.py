@@ -17,6 +17,7 @@ class SensorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             binary = Path(temp) / "sensors"
             subprocess.run(["gcc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-fsanitize=undefined", "-fno-sanitize-recover=undefined",
                             "-I", here, "-I", fw, here / "test_sensors.c", fw / "i2c.c",
                             fw / "mma8451.c", fw / "bme280.c", "-o", binary], check=True)
             subprocess.run([binary], check=True, timeout=3)
@@ -832,6 +833,51 @@ class ModelTests(unittest.TestCase):
         self.tap("2")                                   # the next colour
         self.assertTrue(self.lit())
         self.assertEqual(self.state["led"]["stale"], 0)
+
+
+    # ---------- review fixes 2026-12-27 ----------
+
+    def test_correction_hold_keeps_stepping(self):
+        # MODE held on the Cor field: after 3 s the step is 10 and it must not
+        # stop after 25 s of holding (the old 8-bit hold counter ran out)
+        self.tap("PRGM")
+        self.type_keys("=======")                       # hour -> ... -> Cor
+        self.tick(count=400, buttons=1)                 # MODE held down
+        self.tap(".")
+        image = self.eeprom.read_bytes()
+        value = image[1] | (image[2] << 8)
+        self.assertGreaterEqual(value, 1800)            # had stopped at ~1140
+        self.assertLessEqual(value, 1999)               # still in range: no wrap
+
+    def test_correction_timeout_starts_after_release(self):
+        for key in ("+", "-", "MODE"):
+            with self.subTest(key=key):
+                self.start()
+                self.tap("PRGM")
+                self.type_keys("=======")
+                hold = ({"buttons": 1} if key == "MODE" else
+                        {"keys": 1 << "789/456*123-0.=+".index(key)})
+                self.tick(600, **hold)
+                self.tick(10, **hold)
+                self.assertTrue(self.state["setting"])
+                before = self.state["segments"]
+                self.tick(20, **hold)
+                self.assertNotEqual(self.state["segments"], before)
+                self.tick(590)
+                self.assertTrue(self.state["setting"])
+                self.tick(15)
+                self.assertFalse(self.state["setting"])
+
+    def test_typed_digit_is_dropped_by_dot(self):
+        # One typed digit, then '.': the clock keeps its time and the time
+        # screen shows the running seconds, not the half-typed "d_"
+        self.set_time(12, 34, 40)
+        self.tap("PRGM")
+        self.tap("1")                                   # "1_" in the hour field
+        self.tap(".")                                   # finish: the digit is dropped
+        self.tick(15)
+        self.assertIn(" 12:34:4", self.state["rtcc"])
+        self.assertEqual(self.pair(6), int(self.state["rtcc"][-2:]))
 
 
 if __name__ == "__main__":

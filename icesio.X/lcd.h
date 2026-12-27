@@ -39,18 +39,12 @@ enum LCDsigns2Shift {PLUSs=0,COLONs=1};                                     // b
 //! Font for numbers 0..F (defined in lcd.c)
 extern const uint8_t numfont[16];
 
-// Sets a pixel.
-#define DRAWPOINT(todraw) lcdm[todraw>>8]|=todraw&0xFF
-// Clears a pixel.
-#define CLEARPOINT(todraw) lcdm[todraw>>8]&=~(todraw&0xFF)
-
 //! 7-segment font for ASCII 32..127 (defined in lcd.c)
 extern const uint8_t ASCII[96];
 
 extern void DrawDisplay(void);
 extern void ClearDisplay(void);
-extern void ClearLCD(void);
-extern void DisplayPrint(char *STR);
+extern void DisplayPrint(const char *STR);
 /* Two digits of a 0..99 value into hi/lo; blankZero hides a leading 0 */
 extern void LCD_Put2(uint8_t *hi, uint8_t *lo, uint8_t val, bool blankZero);
 /* Two characters in the small upper digits 9 and 10 (mode labels "A1", "Hr"...) */

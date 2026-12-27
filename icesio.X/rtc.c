@@ -45,6 +45,7 @@ void Rtc_Write(const RtcTime *t)
         for (uint8_t i = 0; i < sizeof(RtcTime); i++)
                 reg[i] = ToBcd(in[i]);
         RTCCONbits.RTCEN = 1;
+        while (!RTCCONbits.RTCEN);      // really running before the write lock goes back on
         RTCCONbits.RTCWREN = 0;
 }
 
